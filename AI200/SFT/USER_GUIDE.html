@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<!--
+  Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+
+  SPDX-License-Identifier: BSD-3-Clause-Clear
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI200 Server Validation — User Guide</title>
+<style>
+  :root {
+    --blue:      #3253DC;
+    --blue-lt:   #00B4D8;
+    --bg:        #f7faff;
+    --border:    #dde3f0;
+    --text:      #1a1a2e;
+    --muted:     #555;
+    --code-bg:   #f0f4ff;
+    --note-bg:   #fff8e1;
+    --note-bdr:  #f0c040;
+    --warn-bg:   #fff3cd;
+    --warn-bdr:  #ffc107;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.75;
+    color: var(--text);
+    background: #f2f5fb;
+  }
+
+  /* Page shell */
+  .page {
+    max-width: 1100px;
+    margin: 36px auto 72px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 2px 16px rgba(50,83,220,0.08);
+    overflow: hidden;
+  }
+
+  /* Header banner */
+  .page-header {
+    background: linear-gradient(90deg, var(--blue), var(--blue-lt));
+    color: #fff;
+    padding: 30px 48px 26px;
+  }
+  .page-header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    margin-bottom: 6px;
+  }
+  .page-header .subtitle {
+    font-size: 16px;
+    opacity: 0.88;
+  }
+
+  /* Table of contents */
+  .toc {
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    padding: 20px 48px;
+  }
+  .toc-title {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--blue);
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+  .toc ol {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 32px;
+    padding-left: 20px;
+    font-size: 15px;
+  }
+  .toc a { color: var(--blue); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+
+  /* Content area */
+  .content { padding: 36px 48px 48px; }
+
+  /* Section headings */
+  h2 {
+    font-size: 19px;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(90deg, var(--blue), var(--blue-lt));
+    padding: 9px 16px;
+    border-radius: 6px;
+    margin: 40px 0 18px;
+  }
+  h2:first-child { margin-top: 0; }
+
+  h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--blue);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin: 24px 0 10px;
+    border-left: 3px solid var(--blue-lt);
+    padding-left: 10px;
+  }
+
+  /* Body text */
+  p { margin-bottom: 12px; color: var(--muted); }
+  strong { color: var(--text); }
+  hr { border: none; border-top: 1px solid var(--border); margin: 28px 0; }
+
+  /* Lists */
+  ol, ul {
+    padding-left: 24px;
+    margin-bottom: 14px;
+    color: var(--muted);
+  }
+  li { margin-bottom: 6px; }
+  li ul, li ol { margin-top: 5px; margin-bottom: 5px; }
+
+  /* Inline code */
+  code {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 14px;
+    background: var(--code-bg);
+    color: #c0392b;
+    padding: 2px 6px;
+    border-radius: 3px;
+    border: 1px solid #d5ddf5;
+  }
+
+  /* Code blocks */
+  pre {
+    background: #1e2235;
+    color: #d4e0ff;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 14px;
+    line-height: 1.65;
+    padding: 16px 22px;
+    border-radius: 6px;
+    overflow-x: auto;
+    margin: 12px 0 16px;
+    border: 1px solid #2e3555;
+  }
+  pre code {
+    background: none;
+    color: inherit;
+    padding: 0;
+    border: none;
+    font-size: inherit;
+  }
+
+  /* Notes */
+  blockquote {
+    background: var(--note-bg);
+    border-left: 4px solid var(--note-bdr);
+    padding: 12px 16px;
+    border-radius: 0 5px 5px 0;
+    margin: 14px 0;
+    color: #5a4a00;
+    font-size: 15px;
+  }
+  blockquote strong { color: #5a4a00; }
+  blockquote code { background: #fff0b0; color: #5a4a00; border-color: #e0c040; }
+
+  /* Warning callout */
+  .warn {
+    background: var(--warn-bg);
+    border-left: 4px solid var(--warn-bdr);
+    padding: 12px 16px;
+    border-radius: 0 5px 5px 0;
+    margin: 14px 0;
+    color: #664d00;
+    font-size: 15px;
+  }
+  .warn code { background: #ffe8a0; border-color: #e0c040; color: #664d00; }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+    margin: 12px 0 16px;
+  }
+  thead tr { background: var(--bg); }
+  th {
+    text-align: left;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    color: var(--blue);
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  td {
+    padding: 9px 14px;
+    border: 1px solid var(--border);
+    vertical-align: top;
+    color: var(--muted);
+  }
+  tr:nth-child(even) td { background: var(--bg); }
+  td code { font-size: 13px; }
+
+  /* Step badges */
+  .steps { counter-reset: step; padding-left: 0; list-style: none; margin-bottom: 14px; }
+  .steps li {
+    counter-increment: step;
+    padding: 7px 14px 7px 52px;
+    position: relative;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  .steps li::before {
+    content: counter(step);
+    position: absolute;
+    left: 10px;
+    top: 8px;
+    width: 26px;
+    height: 26px;
+    background: var(--blue);
+    color: #fff;
+    border-radius: 50%;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Footer */
+  .page-footer {
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+    padding: 14px 48px;
+    font-size: 13px;
+    color: #aaa;
+    text-align: center;
+  }
+</style>
+</head>
+
+<body>
+<div class="page">
+
+  <header class="page-header">
+    <h1>AI200 Server Validation — User Guide</h1>
+    <div class="subtitle">218 sanity tests &nbsp;&middot;&nbsp; Ubuntu 22.04 / 24.04 DUT &nbsp;&middot;&nbsp; runs offline after one-time setup</div>
+  </header>
+
+  <div class="toc">
+    <div class="toc-title">Contents</div>
+    <ol>
+      <li><a href="#s1">Prerequisites</a></li>
+      <li><a href="#s2">Clone the repository</a></li>
+      <li><a href="#s3">Install controller Python dependencies</a></li>
+      <li><a href="#s4">Update <code>server_config.yaml</code></a></li>
+      <li><a href="#s5">Provision the DUT (<code>setup_environment.py</code>)</a></li>
+      <li><a href="#s6">Run the sanity suite</a></li>
+      <li><a href="#s7">Reports and logs</a></li>
+      <li><a href="#s8">Re-running specific tests</a></li>
+      <li><a href="#s9">LLM benchmark (optional Step 2)</a></li>
+      <li><a href="#s10">Troubleshooting</a></li>
+    </ol>
+  </div>
+
+  <div class="content">
+
+    <h2 id="s1">1. Prerequisites</h2>
+
+    <h3>Controller machine</h3>
+    <ul>
+      <li>Python <strong>3.9 or newer</strong></li>
+      <li>SSH client</li>
+      <li>Network reachability to the DUT (directly, or via a jump/bastion host)</li>
+    </ul>
+
+    <h3>Device Under Test (DUT)</h3>
+    <ul>
+      <li>Ubuntu <strong>22.04</strong> or <strong>24.04</strong></li>
+      <li>SSH server running</li>
+      <li>Passwordless <code>sudo</code>, or a sudo password set in the config file</li>
+      <li>AI200 platform software installed under <code>/opt/qti-aic/</code> (provides <code>qaic-util</code> and the QAIC dev libs used by the LLM benchmark)</li>
+      <li>Internet access <strong>at provisioning time only</strong> &mdash; after <code>setup_environment.py</code> completes, the DUT can be disconnected and the test suite runs fully offline</li>
+    </ul>
+
+
+    <h2 id="s2">2. Clone the repository</h2>
+    <pre><code>git clone &lt;repository-url&gt; server-validation-framework
+cd server-validation-framework</code></pre>
+
+
+    <h2 id="s3">3. Install controller Python dependencies</h2>
+    <p>Create an isolated virtual environment on the controller (recommended) and install the pinned dependencies:</p>
+    <pre><code>python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt</code></pre>
+
+    <p>Dependencies installed: <code>paramiko</code>, <code>pytest</code>, <code>pytest-html</code>, <code>pytest-metadata</code>, <code>PyYAML</code>, <code>requests</code>, <code>urllib3</code>, <code>scp</code>.</p>
+
+
+    <h2 id="s4">4. Update <code>server_config.yaml</code></h2>
+    <p>The shipped <code>config/server_config.yaml</code> uses placeholder values (<code>&lt;set-dut-ip&gt;</code>, <code>&lt;set-nic-name&gt;</code>, etc.). Fill in the fields for your DUT:</p>
+
+    <pre><code>server:
+  ip: "&lt;set-dut-ip&gt;"           # DUT IPv4 / hostname
+  ssh_user: "user"
+  ssh_password: null           # or set ssh_key_file
+  sudo_password: null          # required unless NOPASSWD sudo is configured
+  # Bastion / jump host (leave null for direct SSH):
+  jump_host: null
+  jump_user: null
+  jump_password: null
+
+bmc:
+  ip: "&lt;set-bmc-ip&gt;"
+  username: "root"
+  password: null
+
+network:
+  interfaces:
+    - "&lt;set-nic-name&gt;"        # e.g. enx00e04c534798 &mdash; get via `ip link` on the DUT</code></pre>
+
+    <p>The <code>factory:</code> block holds unit-specific golden values (CPU stepping, DIMM count/part/speed, NVMe models, firmware versions, MAC addresses, CPLD versions). <strong>Factory tests fail (not skip) if a golden value is absent</strong> &mdash; this forces explicit per-unit configuration. Populate these from the actual server (<code>ipmitool fru</code>, <code>nvme list</code>, <code>dmidecode</code>).</p>
+
+    <p>Verify test collection before proceeding:</p>
+    <pre><code>python3 -m pytest --collect-only -q</code></pre>
+    <p>Expected: <code>218 tests collected</code>.</p>
+
+
+    <h2 id="s5">5. Provision the DUT (<code>setup_environment.py</code>)</h2>
+    <p>Run this <strong>once, with the DUT connected to the internet</strong>. It installs the tools the test suite needs and stages the LLM benchmark's Python wheels so the LLM test can run offline later.</p>
+
+    <pre><code>python3 setup_environment.py</code></pre>
+
+    <p>The seven steps:</p>
+    <ol class="steps">
+      <li>Install controller Python packages from <code>requirements.txt</code></li>
+      <li>Open an SSH session to the DUT</li>
+      <li>Install required <code>apt</code> packages on the DUT (<code>fio</code>, <code>sysbench</code>, <code>ipmitool</code>, <code>nvme-cli</code>, <code>smartmontools</code>, <code>lm-sensors</code>, <code>rasdaemon</code>, <code>mokutil</code>, <code>efibootmgr</code>, and other hardware/diagnostics tools)</li>
+      <li>Install the kernel-specific <code>linux-tools-&lt;kernel&gt;</code> package for <code>cpupower</code></li>
+      <li>Post-install configuration (lm-sensors detection, CPU governor, <code>rasdaemon</code> service)</li>
+      <li>Stage the LLM benchmark wheel cache at <code>/opt/qaic-benchmark-wheels/</code> and validate offline install</li>
+      <li>Verify every critical tool is functional (<code>--version</code> probe)</li>
+    </ol>
+
+    <blockquote>
+      <strong>Note:</strong> Setup writes a summary report at the end. If Step 6 (wheel cache) reports a warning, fix internet connectivity and re-run <code>python3 setup_environment.py --skip-apt</code> before disconnecting the DUT.
+    </blockquote>
+
+    <p>Command-line options:</p>
+    <table>
+      <thead><tr><th>Flag</th><th>Effect</th></tr></thead>
+      <tbody>
+        <tr><td><code>--skip-apt</code></td><td>Skip apt package installation (already installed)</td></tr>
+        <tr><td><code>--skip-pip</code></td><td>Skip controller-side pip install</td></tr>
+        <tr><td><code>--only-pip</code></td><td>Install controller Python packages only; do not SSH to the DUT</td></tr>
+        <tr><td><code>--config &lt;path&gt;</code></td><td>Use a non-default config path</td></tr>
+        <tr><td><code>--log-level DEBUG</code></td><td>Verbose logging</td></tr>
+      </tbody>
+    </table>
+
+
+    <h2 id="s6">6. Run the sanity suite</h2>
+    <p>The full run &mdash; 218 tests. Disruptive reset/reboot tests are automatically reordered to run last so they don't interrupt the rest of the suite.</p>
+    <pre><code>python3 -m pytest -m server_sanity -v</code></pre>
+
+    <h3>Skip disruptive tests</h3>
+    <p>If you don't want any resets or reboots (e.g. in a lab where the DUT must stay reachable):</p>
+    <pre><code>python3 -m pytest -m "server_sanity and not reset and not reboot" -v</code></pre>
+
+    <h3>Run one category or file</h3>
+    <pre><code>python3 -m pytest tests/pcie/ -v
+python3 -m pytest tests/storage/test_storage_iops.py -v</code></pre>
+
+
+    <h2 id="s7">7. Reports and logs</h2>
+    <p>Every run produces:</p>
+    <ul>
+      <li><strong>HTML report:</strong> <code>reports/SFT_&lt;timestamp&gt;_SN&lt;mb_serial&gt;.html</code> &mdash; self-contained, timestamped, includes a DUT info panel (OS, CPU, memory, motherboard / PCIe switch / DC-SCM serials, NVMe inventory), per-test pass/fail badges, criteria, and captured output</li>
+      <li><strong>Per-test command log:</strong> <code>reports/logs/run_&lt;timestamp&gt;/&lt;test&gt;/commands.log</code> &mdash; full transcript of every SSH command the test issued</li>
+    </ul>
+
+    <p>Optional email delivery of the HTML report on completion:</p>
+    <pre><code>python3 -m pytest -m server_sanity --email you@example.com</code></pre>
+    <p>SMTP settings live under <code>notifications.email</code> in <code>server_config.yaml</code>.</p>
+
+
+    <h2 id="s8">8. Re-running specific tests</h2>
+    <p>Every test carries a stable <code>@pytest.mark.tc_id("CATEGORY-NNN")</code> marker &mdash; visible in the HTML report and stable across runs. To rerun one or more:</p>
+    <pre><code>python3 -m pytest --tc CPU-002                    # single test-case ID
+python3 -m pytest --tc CPU-002,STORAGE-015        # comma-separated list
+python3 -m pytest --tc CPU-001..CPU-010           # inclusive range within a category
+python3 -m pytest tests/cpu/ --tc 2,3,10          # bare numbers &mdash; category inferred from the path</code></pre>
+
+    <p>Pytest's built-in last-failed selector also works:</p>
+    <pre><code>python3 -m pytest --last-failed -v</code></pre>
+
+
+    <h2 id="s9">9. LLM benchmark (optional Step 2)</h2>
+    <p>The LLM benchmark test (<code>tests/llm_performance/test_llm_benchmarks.py</code>) runs a <strong>pre-compiled QPC</strong> on the AI200 for inference-throughput measurement. It does <strong>not</strong> compile a QPC.</p>
+
+    <p>Set the path to your pre-compiled QPC in <code>config/server_config.yaml</code>:</p>
+    <pre><code>llm_benchmark:
+  qpc_path: "/path/to/precompiled/qpc"                # null (default) &rArr; Step 2 is skipped
+  powerstress_path: "/opt/qti-aic/tools/PowerStress"  # null &rArr; Step 3 is skipped</code></pre>
+
+    <p>If <code>qpc_path</code> is unset or the file is absent, the LLM benchmark test skips inference (Step 2) gracefully &mdash; Step 1 (QID&harr;QID bandwidth) still runs using only the DUT's system Python.</p>
+
+    <div class="warn">
+      <strong>Offline execution:</strong> the LLM inference step imports <code>numpy</code> and <code>protobuf</code> inside a Python virtualenv on the DUT. Those wheels were downloaded and cached by <code>setup_environment.py</code> Step 6. The test itself does <strong>no</strong> network I/O.
+    </div>
+
+
+    <h2 id="s10">10. Troubleshooting</h2>
+
+    <table>
+      <thead><tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>SSH connection failed</td>
+          <td>Wrong IP/credentials, or DUT not reachable</td>
+          <td>Verify with <code>ssh &lt;user&gt;@&lt;ip&gt;</code> manually; if using a jump host, verify jump reachability first</td>
+        </tr>
+        <tr>
+          <td>Tests SKIP with "sudo required"</td>
+          <td><code>sudo_password</code> not set and DUT has no <code>NOPASSWD</code> sudoers rule</td>
+          <td>Set <code>server.sudo_password</code> in the config, or configure <code>NOPASSWD</code> on the DUT</td>
+        </tr>
+        <tr>
+          <td>Factory tests FAIL with "golden not set"</td>
+          <td><code>factory:</code> block missing values for this unit</td>
+          <td>Populate <code>factory.mac</code>, <code>factory.firmware</code>, <code>factory.storage</code>, etc. with values from <code>ipmitool fru</code>, <code>nvme list</code>, <code>dmidecode</code></td>
+        </tr>
+        <tr>
+          <td>LLM benchmark FAILS with "wheel cache not found"</td>
+          <td><code>setup_environment.py</code> never ran on this DUT with internet, or its Step 6 failed</td>
+          <td>Reconnect DUT to internet and run <code>python3 setup_environment.py --skip-apt</code></td>
+        </tr>
+        <tr>
+          <td>LLM benchmark SKIPS Step 2</td>
+          <td><code>llm_benchmark.qpc_path</code> unset or file absent on the DUT</td>
+          <td>Set <code>qpc_path</code> to a valid path to a pre-compiled QPC on the DUT</td>
+        </tr>
+        <tr>
+          <td>Reset tests hang or time out</td>
+          <td>Slow POST or degraded MHI recovery</td>
+          <td>Increase <code>tests.system_reboot.poll_timeout_seconds</code> (default 2400s / 40 min) and <code>tests.ai200_pf_flr.mhi_recovery_timeout_seconds</code> (default 90s) in the config</td>
+        </tr>
+        <tr>
+          <td>HTML report opens but charts are blank</td>
+          <td>The LLM benchmark report loads Chart.js from a CDN; the viewer machine has no internet</td>
+          <td>Tabular data remains readable offline. To view charts, open the report on an internet-connected machine</td>
+        </tr>
+      </tbody>
+    </table>
+
+  </div>
+
+  <div class="page-footer">
+    AI200 Server Sanity Test Framework &nbsp;&middot;&nbsp; User Guide
+  </div>
+
+</div>
+</body>
+</html>
