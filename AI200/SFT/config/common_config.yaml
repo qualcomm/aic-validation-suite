@@ -1,0 +1,225 @@
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+#
+# SPDX-License-Identifier: BSD-3-Clause-Clear
+# =============================================================================
+# AI200 Server Validation Framework — common_config.yaml
+# =============================================================================
+# PURPOSE : Shared AI200 baseline — common to EVERY unit of this build.
+#           Contains test thresholds, benchmark parameters, and build-wide identity.
+#           Edit this file to update thresholds that apply to all servers.
+#
+# TWO-FILE CONFIG MODEL:
+#   common_config.yaml   (this file) — shared build-wide baseline
+#   server_config.yaml               — per-unit credentials, IPs, factory goldens
+#
+# MERGE ORDER:  common_config.yaml  ←  server_config.yaml  ←  --env <profile>
+# The SERVER_CONFIG env var points at server_config.yaml; common_config.yaml is
+# always expected alongside it in the same directory.
+#
+# FORMAT  : YAML 1.1  (use spaces, NOT tabs for indentation)
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# CPU  [OPTIONAL — used by cpu/* tests for pass/fail thresholds]
+# Populate these fields to match the CPU installed in the DUT.
+# -----------------------------------------------------------------------------
+cpu:
+  # --- Identity ---
+  expected_model: "AMD EPYC 9575F"   # [OPTIONAL] string  — substring expected in /proc/cpuinfo model name
+  expected_sockets: 2               # [OPTIONAL] integer — number of physical CPU sockets
+  cores_per_socket: 64              # [OPTIONAL] integer — physical cores per socket
+  threads_per_core: 2               # [OPTIONAL] integer — hardware threads per core (1=SMT off, 2=SMT on)
+  expected_vcpus: 256                # [OPTIONAL] integer — total logical CPUs (sockets × cores × threads)
+
+  # --- Frequency (MHz) ---
+  min_freq_mhz: 1490                # [OPTIONAL] float   — minimum acceptable current frequency
+  max_freq_mhz: 5008.0068            # [OPTIONAL] float   — maximum rated frequency
+
+  # --- Required feature flags (from /proc/cpuinfo flags field) ---
+  required_flags:                   # [OPTIONAL] list[string] — CPU flags that MUST be present
+    - svm                           #   AMD virtualisation (use vmx for Intel)
+    - avx
+    - avx2
+    - aes
+    - rdrand
+
+  # --- Thermal ---
+  max_temp_celsius: 105             # [OPTIONAL] integer — max CPU temperature
+
+  # --- Sysbench thresholds ---
+  sysbench_single_thread_min_eps: 450    # [OPTIONAL] float — minimum events/sec, 1 thread
+  sysbench_32thread_min_eps: 14000       # [OPTIONAL] float — minimum events/sec, all threads
+  sysbench_scaling_efficiency_min_pct: 30 # [OPTIONAL] float — minimum multi/single thread scaling %
+  sysbench_run_time_sec: 60              # [OPTIONAL] integer — sysbench --time per run in seconds
+
+  # --- Phoronix thresholds ---
+  phoronix_7zip_min_mips: 20000          # [OPTIONAL] integer — 7-zip MIPS minimum
+  phoronix_openssl_rsa_min_signs: 800    # [OPTIONAL] integer — OpenSSL RSA signs/sec minimum
+  phoronix_kernel_compile_max_sec: 300   # [OPTIONAL] integer — kernel compile time maximum (seconds)
+
+  # --- DCPerf thresholds (Meta's Datacenter Performance Benchmark Suite) ---
+  dcperf_feedsim_min_qps: 50             # [OPTIONAL] float   — feedsim_autoscale minimum QPS
+  dcperf_tao_min_qps: 1000              # [OPTIONAL] integer — tao_bench_standalone minimum QPS
+  dcperf_django_min_rps: 5000            # [OPTIONAL] integer — django_workload_default minimum requests/sec
+  dcperf_spark_min_score: 1              # [OPTIONAL] float   — spark_standalone_local minimum score
+  dcperf_video_min_fps: 10               # [OPTIONAL] float   — video_transcode_bench_svt minimum frames/sec
+
+  # --- Stress test ---
+  stress_duration_minutes: 1            # [OPTIONAL] integer — CPU stress test duration in minutes
+
+
+# -----------------------------------------------------------------------------
+# MEMORY  [OPTIONAL — used by memory / bios tests]
+# -----------------------------------------------------------------------------
+memory:
+  min_memory_gb: 1500           # [OPTIONAL] integer — minimum total RAM for BIOS-NEW-01 (observed: 1511 GB)
+  expected_speed_mts: 6400      # [OPTIONAL] integer — expected DDR configured speed in MT/s (observed: 6400)
+  max_correctable_errors: 100   # [OPTIONAL] integer — maximum EDAC correctable errors before FAIL
+
+
+# -----------------------------------------------------------------------------
+# STORAGE  [OPTIONAL — used by storage/* tests]
+# -----------------------------------------------------------------------------
+storage:
+  # --- Device lists ---
+  devices: []                   # [OPTIONAL] list[string] — block devices to validate, e.g. ["/dev/sda"]
+  # nvme_devices: per-unit — the /dev/nvmeXn1 node numbers depend on PCIe enumeration order
+  # which varies between physical units. Set nvme_devices in server_config.yaml for each unit.
+  sata_devices: []              # [OPTIONAL] list[string] — SATA/SAS devices (none on this platform — NVMe-only)
+  min_total_disk_tb: 15         # [OPTIONAL] float — minimum total disk capacity in TB (observed: 10×1.7 TB = 17 TB)
+
+  # --- Capacity ---
+  min_capacity_gb: 100          # [OPTIONAL] integer — minimum total storage capacity in GB
+
+  # --- Sequential I/O thresholds (fio, sudo, --direct=1 on /dev/nvme0n1) ---
+  min_seq_read_mbps: 12000       # observed: 14234 MB/s  (15% margin: 12099 → 12000)
+  min_seq_write_mbps: 3500       # observed: 4133 MB/s   (15% margin: 3513  → 3500)
+  min_seq_mixed_mbps: 3500       # [NEEDS UPDATE] run test_sequential_mixed_performance and update
+
+  # --- Random I/O thresholds (fio 4K, QD256, 4 jobs, sudo, --direct=1 on /dev/nvme0n1) ---
+  min_rand_read_iops: 2000000    # observed: 2468000 IOPS  (15% margin: 2098000 → 2000000)
+  min_rand_write_iops: 900000    # observed: 1058000 IOPS  (15% margin:  899300 →  900000)
+
+  # --- Per-model performance thresholds ---
+  # Different NVMe families ship with very different steady-state ceilings.
+  # This map lets the sanity gate pick the right floor per drive:
+  #   1. Iterate model_thresholds in insertion order.
+  #   2. First regex (case-insensitive, re.search) whose MODEL string matches
+  #      the device wins.
+  #   3. Any key missing from the winning row falls back to the top-level
+  #      storage.min_* values above.
+  # PASCARI numbers below duplicate the top-level values (calibrated on the
+  # 2.5" DP20AH021T92P312T0410 data drives). SAMSUNG numbers are 15% below
+  # the current DUT's observed values for MZ1L21T9HCLS-00A07 M.2 drives:
+  #   randread 817k / randwrite 525k / seq-read 5242 MB/s / seq-write 2051 MB/s.
+  model_thresholds:
+    PASCARI:
+      min_rand_read_iops: 2000000
+      min_rand_write_iops: 900000
+      min_seq_read_mbps: 12000
+      min_seq_write_mbps: 3500
+    SAMSUNG:
+      min_rand_read_iops: 690000    # observed 817k × 0.85
+      min_rand_write_iops: 440000   # observed 525k × 0.85
+      min_seq_read_mbps: 4400       # observed 5242 × 0.85
+      min_seq_write_mbps: 1700      # observed 2051 × 0.85
+
+  # --- NVMe specific ---
+  nvme_max_temp_celsius: 70     # [OPTIONAL] integer — NVMe maximum temperature in Celsius
+
+
+# -----------------------------------------------------------------------------
+# NUMA  [OPTIONAL — used by numa/* tests]
+# -----------------------------------------------------------------------------
+numa:
+  expected_numa_nodes: 2        # [OPTIONAL] integer — expected number of NUMA nodes (2 sockets = 2 NUMA nodes)
+  # expected_nodes: removed — use expected_numa_nodes (canonical key used by all tests)
+  min_local_bw_gbps: 3.0        # measured: 3.53–3.91 GiB/s (4-thread sysbench, local membind); 3.0 = 85% of min
+  min_local_remote_perf_advantage_pct: -1  # [OPTIONAL] float — minimum % local NUMA advantage (-1 allows ±1% noise)
+  max_cross_numa_degradation_pct: 5       # measured: 0.022% on sysbench CPU (compute-bound, NUMA-agnostic)
+
+
+# -----------------------------------------------------------------------------
+# PCIe  [OPTIONAL — used by pcie/* tests]
+# -----------------------------------------------------------------------------
+pcie:
+  min_device_count: 5           # [OPTIONAL] integer — minimum total PCIe device count
+  check_aer_errors: true        # [OPTIONAL] boolean — fail if PCIe AER errors found in dmesg
+  expected_link_speeds: ["32GT/s"]   # AI200 = PCIe Gen 5 x16
+  expected_link_speed_gts: 32   # [OPTIONAL] integer — expected link speed in GT/s (Gen5 = 32)
+  min_throughput_mbps: 1000     # [OPTIONAL] integer — minimum NVMe/PCIe sequential read MB/s
+  max_latency_us: 500           # [OPTIONAL] integer — maximum acceptable block I/O latency µs
+  min_acceptable_lnksta_speed_gts: "16GT/s"  # [OPTIONAL] slot-capped devices above this are not flagged
+
+
+# -----------------------------------------------------------------------------
+# NETWORK  [OPTIONAL — used by network/* tests]
+# Shared thresholds; per-unit values (interface names) live in
+# server_config.yaml.
+# -----------------------------------------------------------------------------
+network:
+  min_mtu: 1500                 # [OPTIONAL] integer — minimum acceptable MTU for tested interfaces
+  # gateway: per-unit — set in server_config.yaml if you want a fixed gateway for ping tests;
+  # when absent the test falls back to 'ip route show default' on the DUT
+  # ping_max_latency_ms: removed — test reads max_latency_ms from server_config.yaml (canonical key)
+
+
+# -----------------------------------------------------------------------------
+# OS  [OPTIONAL — used by os/* tests]
+# -----------------------------------------------------------------------------
+os:
+  expected_version: "24.04"     # [OPTIONAL] string  — expected OS version string (from /etc/os-release)
+  expected_kernel_major: 6      # [OPTIONAL] integer — minimum acceptable kernel major version (Ubuntu 24.04 = kernel 6.x)
+  # min_memory_gb: see memory.min_memory_gb — canonical source; removed duplicate here
+  max_load_average: 32          # [OPTIONAL] float   — maximum acceptable 1-min load average (unused, kept for future)
+  allowed_failed_services:      # [OPTIONAL] list[string] — services allowed to be in failed state
+    - qmonitor-proxy.service    #   Qualcomm AI accelerator monitor proxy — expected failed on AI200 servers
+    - fwupd-refresh.service     #   Firmware update metadata refresh — fails when LVFS is unreachable
+    - systemd-networkd-wait-online.service  #   Fails when uncabled NICs don't come online within timeout
+    - man-db.service            #   Man-page database regeneration — irrelevant on server; fails when root fs full or no desktop packages
+
+
+# -----------------------------------------------------------------------------
+# BOOT  [OPTIONAL — used by boot/* tests]
+# -----------------------------------------------------------------------------
+boot:
+  firmware_max_s: 490           # observed: 199s (this BMC reboot) / 424s (prior cold boot); threshold = 424s × 1.15
+  kernel_max_s: 15              # observed: 11.973s cold boot (BMC reboot); threshold = 12s × 1.15 = 13.8 → 15
+  firmware_warm_reboot_threshold_s: 600  # [OPTIONAL] integer — firmware times above this are warm-reboot artifacts (AI200 cold POST ~424s)
+  total_boot_max_s: 170         # observed: 145.2s (loader+kernel+userspace, excl. firmware); threshold = 145s × 1.15 = 167 → 170
+  userspace_max_s: 140          # observed: 122.9s cold boot (BMC reboot); threshold = 123s × 1.15 = 141 → 140
+  reboot_timeout_s: 1800        # [OPTIONAL] integer — seconds to wait for SSH after reboot (AI200: 20-30 min)
+  systemd_ready_timeout_s: 300  # [OPTIONAL] integer — seconds to wait for systemd boot complete after SSH reconnect
+
+
+# -----------------------------------------------------------------------------
+# SECURITY  [OPTIONAL — used by security/* tests]
+# Platform-level security feature requirements for the AI200 build.
+# These are build-wide policies (same for every unit). Per-unit overrides are
+# possible via environments: profiles in server_config.yaml.
+# -----------------------------------------------------------------------------
+security:
+  amd_sev_required: true        # AMD EPYC 9575F platform — SEV is expected to be available
+  secure_boot_required: false   # AI200: Secure Boot not enrolled in the factory image
+
+
+# -----------------------------------------------------------------------------
+# LLM BENCHMARK  [OPTIONAL — used by tests/llm_performance/test_llm_benchmarks.py]
+#
+# The single orchestrator run_all_benchmarks.py drives three steps:
+#   Step 1  qid_qid_bandwidth_measurement.py  — QID↔QID P2P bandwidth    (always runs)
+#   Step 2  llm_functional_test.py            — multi-instance LLM inference
+#                                               (requires qpc_path + mqts, set in server_config)
+#   Step 3  host_to_qid_bw.py               — host↔QID PowerStress bandwidth
+#                                               (requires powerstress_path, set in server_config)
+#
+# Device IDs are discovered at runtime by the orchestrator via qaic-util —
+# no device IDs needed in config.  Per-unit paths (qpc_path, powerstress_path)
+# are set in server_config.yaml; null means that step is skipped.
+# -----------------------------------------------------------------------------
+llm_benchmark:
+  enabled: true                  # [OPTIONAL] boolean — set false to skip entirely
+  mqts: 8                        # [OPTIONAL] integer — QIDs per inference instance (platform constant)
+  timeout_seconds: 7200          # [OPTIONAL] integer — overall ceiling for the full 3-step run
+

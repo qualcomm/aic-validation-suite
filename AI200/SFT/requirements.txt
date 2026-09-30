@@ -1,0 +1,11 @@
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+#
+# SPDX-License-Identifier: BSD-3-Clause-Clear
+paramiko==3.4.0
+pytest==8.1.1
+pytest-html==4.1.1
+pytest-metadata==3.1.1
+PyYAML==6.0.1
+requests==2.31.0
+urllib3==2.2.1
+scp==0.15.0

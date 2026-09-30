@@ -1,0 +1,373 @@
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+#
+# SPDX-License-Identifier: BSD-3-Clause-Clear
+# =============================================================================
+# AI200 Server Validation Framework — server_config.yaml
+# =============================================================================
+# PURPOSE : Per-unit configuration — credentials, IPs, factory golden values,
+#           and per-environment profiles. Edit this file when onboarding a new
+#           server or changing connection details.
+#
+# TWO-FILE CONFIG MODEL:
+#   common_config.yaml   — shared AI200 baseline (thresholds, benchmarks)
+#   server_config.yaml   — THIS FILE: per-unit values + environments: profiles
+#
+# MERGE ORDER:  common_config.yaml  ←  server_config.yaml  ←  --env <profile>
+# A bare `pytest` (no --env) uses the values in this file directly on top of
+# common_config.yaml. To target a different unit, add a profile under
+# environments: below and run `pytest --env <name>`.
+#
+# REQUIRED fields for a bare run:  server.ip, server.ssh_user, server.ssh_password
+# FORMAT  : YAML 1.1  (use spaces, NOT tabs for indentation)
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# SERVER CONNECTION  [REQUIRED]
+# The target server that will be tested over SSH.
+# -----------------------------------------------------------------------------
+server:
+  ip: "<dut-ip>"           # [REQUIRED] string  — IPv4/IPv6 address or FQDN of the DUT
+  hostname: null                # [OPTIONAL] string  — human-readable label used in reports
+  ssh_port: 22                 # [OPTIONAL] integer — SSH port (default: 22)
+  ssh_user: "user"             # [REQUIRED] string  — SSH login username
+  ssh_password: "<password>"      # [OPTIONAL] string  — SSH password; set null to use key auth only
+  ssh_key_file: null           # [OPTIONAL] string  — absolute path to private key, e.g. "/home/user/.ssh/id_rsa"
+  use_sudo: true               # [OPTIONAL] boolean — whether remote commands should be prefixed with sudo
+  sudo_password: "<password>"     # [OPTIONAL] string  — sudo password; null if NOPASSWD sudoers is configured
+  keepalive_interval_sec: 30   # [OPTIONAL] integer — SSH keepalive packet interval (0 = disabled)
+
+  # ---------------------------------------------------------------------------
+  # Jump/Bastion host (optional — for environments where DUT is not directly reachable)
+  # When configured, SSH connection is routed: Controller → Jump Host → DUT
+  # ---------------------------------------------------------------------------
+  jump_host: "<jump-host-ip>"      # [OPTIONAL] string  — Jump host IP or hostname (Middle-PC)
+  jump_port: 22                    # [OPTIONAL] integer — Jump host SSH port (default: 22)
+  jump_user: "<jump-user>"              # [OPTIONAL] string  — Jump host SSH username
+  jump_password: "<jump-password>"  # [OPTIONAL] string  — Jump host SSH password
+  # jump_key_file: null            # [OPTIONAL] string  — Jump host private key (alternative to password)
+
+
+# -----------------------------------------------------------------------------
+# BMC / IPMI  [OPTIONAL — required only for bmc tests]
+# Out-of-band management controller (IPMI/Redfish).
+# -----------------------------------------------------------------------------
+bmc:
+  ip: "<bmc-ip>"         # [REQUIRED for bmc tests] string  — BMC IPv4 address
+  username: "root"            # [REQUIRED for bmc tests] string  — IPMI/Redfish username
+  password: "<password>"         # [REQUIRED for bmc tests] string  — IPMI/Redfish password
+  port: 623                    # [OPTIONAL] integer — IPMI UDP port (default: 623)
+  redfish_port: 443            # [OPTIONAL] integer — Redfish HTTPS port (default: 443)
+  interface: "lanplus"         # [OPTIONAL] string  — ipmitool -I value: lanplus | lan | open
+  protocol: "ipmi"             # [OPTIONAL] string  — ipmi | redfish
+  lan_channel: 1               # [OPTIONAL] integer — IPMI LAN channel used by test_bmc_mac_golden.
+                               #   Channel 1 = dedicated-port BMC MAC on most platforms.
+                               #   Verify with: ipmitool lan print 1 / ipmitool lan print 2
+                               #   Set to the channel whose MAC matches factory.mac.bmc_dedicated.
+
+
+# -----------------------------------------------------------------------------
+# NETWORK  [OPTIONAL — used by network/* tests]
+# Per-unit: interface name is unique per NIC (MAC-derived).
+# -----------------------------------------------------------------------------
+network:
+  # --- Expected interfaces ---
+  interfaces:                   # [OPTIONAL] list[string] — interface names that must be present and UP
+    - <nic-name>
+
+  # --- Latency ---
+  ping_target: null             # [OPTIONAL] string  — IP/hostname to ping; null = gateway
+  ping_count: 10                # [OPTIONAL] integer — number of ping packets
+  max_latency_ms: 50            # [OPTIONAL] float   — maximum acceptable average ping RTT in ms
+
+  # --- Proxy (if the DUT routes through a proxy) ---
+  http_proxy: null              # [OPTIONAL] string  — HTTP proxy URL
+  https_proxy: null             # [OPTIONAL] string  — HTTPS proxy URL
+  # --- Gateway (for ping latency test) ---
+  # Uncomment and set if you want a fixed gateway rather than auto-detecting via ip route:
+  # gateway: "<gateway-ip>"
+
+
+# -----------------------------------------------------------------------------
+# STORAGE  [per-unit — device node assignment]
+# nvme_devices selects which drives the perf benchmarks run against.
+# Resolution order (see conftest.py::pytest_generate_tests):
+#   1. Set to a non-empty list here → used as an explicit allowlist/override.
+#   2. Set to "auto", omitted, or empty → framework auto-discovers eligible
+#      drives at collection time. A drive is eligible when it is (a) a bare
+#      block device (no partitions, mounts, or LVM/md holders) and (b) its
+#      model matches storage.nvme_model_allow (regex, case-insensitive) when
+#      that key is set. The model filter prevents accidentally benchmarking
+#      an unused/spare OS-family drive that happens to be bare.
+# The Samsung OS drives light up as write-unsafe under either mode, so they
+# are never benchmarked. The explicit list below is kept as belt-and-braces
+# for this unit; delete it (or replace with `nvme_devices: auto`) to let the
+# framework enumerate at runtime.
+# -----------------------------------------------------------------------------
+storage:
+  nvme_devices:                 # PASCARI DP20AH021T92P312T0410 data drives (8×1.92 TB)
+    - /dev/nvme0n1              # PASCARI — confirmed from: sudo nvme list
+    - /dev/nvme1n1              # PASCARI
+    - /dev/nvme2n1              # PASCARI
+    - /dev/nvme3n1              # PASCARI
+    - /dev/nvme6n1              # PASCARI
+    - /dev/nvme7n1              # PASCARI
+    - /dev/nvme8n1              # PASCARI
+    - /dev/nvme9n1              # PASCARI
+    # nvme4n1 and nvme5n1 are SAMSUNG MZ1L21T9HCLS-00A07 OS drives — excluded
+
+  # Model allowlist used when nvme_devices is "auto" or empty. Regex,
+  # case-insensitive; leave null to accept any bare NVMe drive.
+  nvme_model_allow: "PASCARI"
+
+
+# -----------------------------------------------------------------------------
+# LLM BENCHMARK  [per-unit — per-DUT paths for Step 2 and Step 3]
+# Shared defaults (enabled, mqts, timeout_seconds) live in common_config.yaml.
+# Set qpc_path to run Step 2 (LLM inference); set powerstress_path to run Step 3.
+# Leave either null to skip that step.  The orchestrator always runs Step 1 (QID↔QID BW).
+# -----------------------------------------------------------------------------
+llm_benchmark:
+  qpc_path: null           # [optional, per-unit] compiled QPC path on this DUT; null => skip LLM inference
+                           # e.g. "/home/user/qpc-ts8/qpc"
+  powerstress_path: null   # [optional, per-unit] full path to PowerStress binary on this DUT; null => skip host↔QID BW
+                           # e.g. "/opt/qti-aic/tools/PowerStress"
+
+
+# =============================================================================
+# SERVER-DEPENDENT VALUES  [per-unit]  ▼▼▼  EVERYTHING BELOW THIS LINE  ▼▼▼
+# =============================================================================
+# The sections below are unique to one physical unit (credentials, IPs, the NIC
+# name, and factory golden values). To target a DIFFERENT unit, add a profile
+# under environments: (bottom of file) and run `pytest --env <name>`.
+# -----------------------------------------------------------------------------
+
+
+# -----------------------------------------------------------------------------
+# RESET TEST PARAMETERS  [server-dependent — adjust per run/unit]
+# Configuration for tests in tests/reset/. Each test reads its own sub-block.
+# PF FLR is enabled by default (disruptive but part of regression). To exclude
+# all reset tests from a run use: pytest -m "not reset"
+# -----------------------------------------------------------------------------
+tests:
+  ai200_pf_flr:
+    enabled: true              # set false to skip entirely; use -m "not reset" to exclude from a run
+    reset_count: 1             # number of FLR iterations (default 1; increase for stress testing)
+    recovery_timeout_seconds: 60          # max wait for PF to recover per iteration
+    stop_on_first_failure: true           # stop iterating on first failure
+    flr_settle_seconds: 20     # fixed wait after the batched FLR before recovery polling
+    mhi_recovery_timeout_seconds: 90  # seconds to wait for MHI SoC reset to restore a bad SoC
+  system_reboot:
+    enabled: true
+    pre_wait_seconds: 180          # wait after issuing 'sudo reboot' before polling SSH
+    poll_timeout_seconds: 2400     # max wait for SSH to come back — 40 min to accommodate slow recovery
+    poll_interval_seconds: 15      # SSH reconnect poll cadence
+    settle_seconds: 15             # wait after reconnect before qaic-util -j
+  bmc_reboot:
+    enabled: true
+    pre_wait_seconds: 180          # wait after 'sudo ipmitool chassis power cycle'
+    poll_timeout_seconds: 1350     # cold POST can take ~15 min; 1.5× margin over original 900 s
+    poll_interval_seconds: 15      # SSH reconnect poll cadence
+    settle_seconds: 15             # wait after reconnect before qaic-util -j
+
+
+# -----------------------------------------------------------------------------
+# FACTORY GOLDEN VALUES  [server-dependent — unit-specific]
+# Golden values from the factory test plan, used by
+# @pytest.mark.factory tests. These are UNIQUE TO ONE PHYSICAL UNIT (MACs, CPLD
+# versions, NVMe serials/models, sensor count, PCIe topology). A different unit
+# MUST override this whole block in its environments: profile.
+# -----------------------------------------------------------------------------
+factory:
+  cpu:
+    expected_model: "AMD EPYC 9575F 64-Core Processor"
+    expected_stepping: 1
+  memory:
+    expected_dimm_count: 24
+    expected_dimm_size_gb: 64
+    expected_dimm_part: "M321R8GA0EB2-CCPWC"
+    expected_dimm_speed_mts: 6400
+  storage:
+    expected_nvme_count: 10
+    expected_nvme_models:
+      "SAMSUNG MZ1L21T9HCLS-00A07": 2
+      "PASCARI DP20AH021T92P312T0410": 8
+    expected_nvme_fw: "X2WM4ET0"
+    smart_min_available_spare_pct: 90
+    smart_max_percentage_used: 10
+    nvme_max_temp_celsius: 70
+  firmware:
+    expected_bios_version: "05.02"
+    expected_bmc_version: "0.09"
+    cpld:
+      CPLD_MB: "0.5.0"
+      CPLD_DCSCM: "0.5.0"
+      CPLD_SWBD: "0.2.20"
+    expected_qid_fw_version: null    # [factory] AI200 QID firmware version golden;
+                                     # set to the fw_version string reported by qaic-util
+                                     # e.g. "202605152140". Fails if unset when running -m factory.
+  usb:
+    expected_ports:
+      - match: "Bus=05.*Lev=01.*Port=00"
+        speed: 480
+        count: 1
+      - match: "Bus=06.*Lev=01.*Port=00"
+        speed: 5000
+        count: 1
+  mac:
+    bmc_dedicated: "48:21:0b:84:45:19"
+    bmc_shared: "00:e0:4c:53:47:98"
+  sensor_count: 309
+
+
+# -----------------------------------------------------------------------------
+# REDFISH  [server-dependent — BMC credentials]
+# Credentials match the unit's BMC. base_url is derived from bmc.ip; override
+# this block in an environments: profile for a different unit.
+# -----------------------------------------------------------------------------
+redfish:
+  enabled: true
+  # base_url is derived from bmc.ip automatically; set here only to override (e.g. non-standard port)
+  # base_url: "https://<bmc-ip>"
+  username: "root"
+  password: "<password>"
+
+
+# NOTE: security.amd_sev_required and security.secure_boot_required have been
+# moved to common_config.yaml — they are platform-wide policies for this build.
+# To override for a specific unit, add a security: block to its environments: profile.
+
+
+# -----------------------------------------------------------------------------
+# NOTIFICATIONS  [OPTIONAL — site-specific]
+# Send test result summaries via email or post to a filer share.
+# All notifications are disabled by default; enable per-deployment as needed.
+# -----------------------------------------------------------------------------
+notifications:
+  enabled: false                # [OPTIONAL] boolean — master switch for all notifications
+
+  email:
+    enabled: false              # [OPTIONAL] boolean — send email on completion
+    smtp_host: "smtphost.qualcomm.com"  # [OPTIONAL] string  — SMTP server hostname
+    smtp_port: 25               # [OPTIONAL] integer — SMTP port (25=plain relay, 587=STARTTLS)
+    smtp_use_tls: false         # [OPTIONAL] boolean — use STARTTLS (false for internal relay)
+    smtp_username: null         # [OPTIONAL] string  — SMTP auth username; null = no auth
+    smtp_password: null         # [OPTIONAL] string  — SMTP auth password; null = no auth
+    from_address: null          # [OPTIONAL] string  — sender address; null = auto (user@hostname)
+    to_addresses:               # [OPTIONAL] list[string] — recipient email addresses
+      - "<factory-contact-email>"
+    send_on: "always"           # [OPTIONAL] string  — always | failure | success
+    max_attachment_mb: 8        # [OPTIONAL] number  — total MB budget for fallback log attachments
+
+  filer:
+    enabled: false              # [OPTIONAL] boolean — copy the run log tree to a filer
+    path: null                  # [OPTIONAL] string  — writable destination directory, e.g. "/mnt/ai200-logs"
+    url_base: null              # [OPTIONAL] string  — human-facing URL/UNC shown in email body
+
+
+# -----------------------------------------------------------------------------
+# ENVIRONMENT / PER-SERVER PROFILES  [OPTIONAL]
+# Each block below overrides the merged baseline (common + this file) for ONE
+# physical server. Select with the --env CLI option (or ENV env var).
+# A bare `pytest` (no --env) uses the top-level values above = current unit.
+#
+# ── ONBOARDING A NEW SERVER ──────────────────────────────────────────────────
+# Copy the commented template block, rename it, and fill in ONLY the keys that
+# differ for that unit. Typically server-dependent:
+#   server:  ip, hostname, ssh_password, sudo_password,
+#            jump_host / jump_user / jump_password (if behind a bastion)
+#   bmc:     ip, username, password
+#   redfish: username, password
+#   network: interfaces (the enx<MAC> name is unique per NIC; see `ip link`)
+#   factory: the ENTIRE block — MACs, CPLD/BIOS/BMC versions, NVMe models/counts,
+#            sensor_count, pcie counts — all unit-specific goldens.
+# Everything else inherits from the shared baseline and need not be repeated.
+#
+# NOTE: Markers and execution behaviour (slow/perf filtering, fail_fast) are
+# controlled via CLI flags (e.g. -m "not slow") or pytest.ini, not via config.
+# -----------------------------------------------------------------------------
+environments:
+  # Current unit, expressed as a named profile so it can be selected explicitly:
+  # `pytest --env <hostname>`
+  <hostname>:
+    server:
+      ip: "<dut-ip>"
+      hostname: "<hostname>"
+      ssh_password: "<password>"
+      sudo_password: "<password>"
+      jump_host: "<jump-host-ip>"
+      jump_user: "<jump-user>"
+      jump_password: "<jump-password>"
+    bmc:
+      ip: "<bmc-ip>"
+      username: "root"
+      password: "<password>"
+    redfish:
+      username: "root"
+      password: "<password>"
+    network:
+      interfaces:
+        - <nic-name>
+
+  # Sample server used for development and test validation
+  sample-server:
+    server:
+      ip: "<dut-ip>"
+      hostname: "<hostname>"
+      ssh_password: "<password>"
+      sudo_password: "<password>"
+      jump_host: null
+      jump_user: null
+      jump_password: null
+
+  # ── Template for a new server — copy, rename, and uncomment ────────────────
+  # my-new-server:
+  #   server:
+  #     ip: "10.0.0.10"
+  #     hostname: "my-new-server"
+  #     ssh_password: "<password>"        # or use ssh_key_file
+  #     sudo_password: "<password>"
+  #     jump_host: null                   # set if behind a bastion
+  #     jump_user: null
+  #     jump_password: null
+  #   bmc:
+  #     ip: "10.0.0.11"
+  #     username: "root"
+  #     password: "<bmc-password>"
+  #   redfish:
+  #     username: "root"
+  #     password: "<bmc-password>"
+  #   network:
+  #     interfaces:
+  #       - enx<nic-mac>                  # unique per NIC; see `ip link`
+  #   factory:                            # unit-specific golden values
+  #     mac:
+  #       bmc_dedicated: "<aa:bb:cc:dd:ee:ff>"
+  #       bmc_shared: "<aa:bb:cc:dd:ee:ff>"
+  #     firmware:
+  #       expected_bios_version: "<x.yz>"
+  #       expected_bmc_version: "<x.yz>"
+  #     sensor_count: 0                   # set from `ipmitool sensor | wc -l`
+  #     # ... override the rest of the factory: block as needed for this unit
+
+  lab1:                         # environment name (arbitrary string)
+    server:
+      ip: "<lab1-dut-ip>"
+      hostname: "<lab1-hostname>"
+    bmc:
+      ip: "<lab1-bmc-ip>"
+
+  lab2:
+    server:
+      ip: "<lab2-dut-ip>"
+      hostname: "<lab2-hostname>"
+      ssh_password: null
+    bmc:
+      ip: "<lab2-bmc-ip>"
+
+  ci:                           # lightweight CI environment
+    server:
+      ip: "<ci-dut-ip>"
+      hostname: "ci-server"
+    # Marker filtering (not slow/perf/phoronix) is controlled via CLI or pytest.ini:
+    #   pytest -m "not slow and not perf and not phoronix" --tb=short
