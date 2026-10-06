@@ -60,10 +60,6 @@ bmc:
   redfish_port: 443            # [OPTIONAL] integer — Redfish HTTPS port (default: 443)
   interface: "lanplus"         # [OPTIONAL] string  — ipmitool -I value: lanplus | lan | open
   protocol: "ipmi"             # [OPTIONAL] string  — ipmi | redfish
-  lan_channel: 1               # [OPTIONAL] integer — IPMI LAN channel used by test_bmc_mac_golden.
-                               #   Channel 1 = dedicated-port BMC MAC on most platforms.
-                               #   Verify with: ipmitool lan print 1 / ipmitool lan print 2
-                               #   Set to the channel whose MAC matches factory.mac.bmc_dedicated.
 
 
 # -----------------------------------------------------------------------------
@@ -214,9 +210,6 @@ factory:
       - match: "Bus=06.*Lev=01.*Port=00"
         speed: 5000
         count: 1
-  mac:
-    bmc_dedicated: "48:21:0b:84:45:19"
-    bmc_shared: "00:e0:4c:53:47:98"
   sensor_count: 309
 
 
