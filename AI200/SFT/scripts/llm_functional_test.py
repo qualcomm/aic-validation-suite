@@ -20,6 +20,7 @@ import csv
 import logging
 import os
 import re
+import shlex
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -580,7 +581,7 @@ def _get_ready_qid_groups(
     log(f"[Device Discovery] Running: {qaic_util_cmd}")
     try:
         result = subprocess.run(
-            qaic_util_cmd, shell=True, capture_output=True, text=True, timeout=60
+            shlex.split(qaic_util_cmd), shell=False, capture_output=True, text=True, timeout=60
         )
         output = result.stdout
     except Exception as exc:
@@ -1191,3 +1192,4 @@ if __name__ == "__main__":
     )
     logger.info(f"Results CSV    : {csv_path}")
     logger.info(f"Overall status : {overall_status}")
+
