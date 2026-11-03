@@ -3,11 +3,11 @@
 
   SPDX-License-Identifier: BSD-3-Clause-Clear
 -->
-# AI200 Server Sanity Test Framework
+# Server Sanity Test Framework
 
-A pytest-based hardware validation framework that connects to an AI200 server
+A pytest-based hardware validation framework that connects to a server
 (the **Device Under Test**, or DUT) over SSH from a controller machine and
-runs a suite of **218 sanity checks** across BIOS, BMC/IPMI, boot, CPU, KVM
+runs a suite of **sanity checks** across BIOS, BMC/IPMI, boot, CPU, KVM
 availability, LLM benchmark, network interfaces, NUMA, OS, PCIe, reset, secure
 boot, and NVMe storage.
 
@@ -16,7 +16,7 @@ executes standard Linux tools (`lspci`, `dmidecode`, `ipmitool`, `nvme`, `fio`,
 `sysbench`, etc.) remotely over SSH, parses the output, and compares it against
 thresholds and factory golden values in the config files.
 
-**Target DUT OS:** Ubuntu 22.04 or 24.04. **Controller:** any Linux/macOS/Windows
+**Target DUT OS:** Ubuntu 22.04 or 24.04. **Controller:** any Linux/Windows
 host with Python 3.9+ and SSH access to the DUT.
 
 ---
@@ -31,6 +31,10 @@ host with Python 3.9+ and SSH access to the DUT.
 6. [Configuration](#6-configuration)
 7. [Reports](#7-reports)
 8. [Troubleshooting](#8-troubleshooting)
+9. [Contributing](#9-contributing)
+10. [Security](#10-security)
+11. [Code of Conduct](#11-code-of-conduct)
+12. [License](#12-license)
 
 ---
 
@@ -40,7 +44,7 @@ host with Python 3.9+ and SSH access to the DUT.
 
 ```
 +-----------------------+        SSH        +------------------------+
-|  Controller           |  ---------------> |  DUT (AI200 server)    |
+|  Controller           |  ---------------> |  DUT (server)    |
 |                       |                   |                        |
 |  pytest tests/        |  <--------------- |  runs Linux tools:     |
 |  parses output        |      stdout       |    lspci, dmidecode,   |
@@ -52,7 +56,7 @@ The framework:
 
 1. Loads `config/server_config.yaml` (per-unit values: IPs, credentials,
    factory golden values) merged over `config/common_config.yaml` (shared
-   AI200 baseline thresholds).
+   baseline thresholds).
 2. Opens a single SSH session to the DUT (optionally through a jump host).
 3. Runs the collected tests. Each test executes a small number of shell
    commands on the DUT, parses the output, and asserts against a threshold
@@ -71,7 +75,7 @@ The framework:
 | Compliance | 4 | `compliance` | Standards checks |
 | CPU | 21 | `cpu` | Info, frequency, sysbench, stress |
 | KVM | 5 | `kvm` | Install/availability probe (no VMs launched) |
-| LLM benchmark | 1 | `performance` | Runs a pre-compiled QPC on the AI200 (see section 5) |
+| LLM benchmark | 1 | `performance` | Runs a pre-compiled QPC on the Qualcomm AIC (see section 5) |
 | Network | 5 | `network` | Interface state, MAC, MTU |
 | NUMA | 16 | `numa` | Topology, policies |
 | OS | 21 | `os` | Filesystem, info, packages, services, time, USB |
@@ -80,7 +84,6 @@ The framework:
 | Security | 5 | `security` | AMD SEV, Secure Boot, mokutil |
 | Storage | 39 | `storage` | NVMe info + fio IOPS/bandwidth (parametrized per drive) |
 
-Total collected under `-m server_sanity`: **218**.
 
 ---
 
@@ -96,7 +99,7 @@ Total collected under `-m server_sanity`: **218**.
 
 - SSH server enabled
 - Passwordless sudo, or a sudo password set in `server_config.yaml`
-- AI200 platform software installed under `/opt/qti-aic/` (provides
+- AIC platform software installed under `/opt/qti-aic/` (provides
   `qaic-util` and the QAIC dev libs used by the LLM benchmark)
 
 **Internet access on the DUT is required *only* at initial provisioning time**
@@ -111,8 +114,8 @@ network and the test suite runs fully offline.
 **1. Clone the repository:**
 
 ```bash
-git clone <repository-url> server-validation-framework
-cd server-validation-framework
+git clone https://github.com/qualcomm/aic-validation-suite.git
+cd aic-validation-suite/AI200/SFT
 ```
 
 **2. Install controller-side Python dependencies:**
@@ -124,14 +127,6 @@ python3 -m pip install -r requirements.txt
 **3. Edit `config/server_config.yaml`** with your DUT's connection details.
 The shipped file uses placeholders (`<set-dut-ip>`, etc.) — see section 6 for
 the fields you need to fill in.
-
-**4. Verify test collection:**
-
-```bash
-python3 -m pytest --collect-only -q
-```
-
-Expected output: `218 tests collected`.
 
 ---
 
@@ -178,7 +173,7 @@ disconnect, then run the test suite.
 
 ## 5. Running the tests
 
-### Full sanity suite (218 tests)
+### Full sanity suite
 
 ```bash
 python3 -m pytest -m server_sanity -v
@@ -218,7 +213,7 @@ python3 -m pytest tests/cpu/ --tc 2,3,10          # bare numbers + category from
 ### LLM benchmark
 
 The LLM benchmark test (`tests/llm_performance/test_llm_benchmarks.py`)
-runs a pre-compiled QPC on the AI200 for inference-throughput measurement.
+runs a pre-compiled QPC on the AIC for inference-throughput measurement.
 It does **not** compile a QPC.
 
 Provide the pre-compiled QPC path in `config/server_config.yaml`:
@@ -239,7 +234,7 @@ which uses only the DUT's system Python.
 
 Two files, merged in order **`common_config.yaml` <- `server_config.yaml`**:
 
-- **`config/common_config.yaml`** — shared AI200 baseline: CPU/memory/storage/
+- **`config/common_config.yaml`** — shared server baseline: CPU/memory/storage/
   network thresholds, benchmark parameters. Rarely edited.
 - **`config/server_config.yaml`** — per-unit values. This is what you edit
   when onboarding a new server.
@@ -330,3 +325,38 @@ SMTP settings live under `notifications.email` in `server_config.yaml`.
 | Reset tests hang or timeout | Slow POST or degraded MHI recovery | Increase `tests.system_reboot.poll_timeout_seconds` (default 2400s / 40 min) and `tests.ai200_pf_flr.mhi_recovery_timeout_seconds` (default 90s) in config |
 | HTML report opens but charts are blank | LLM benchmark report uses Chart.js from a CDN; the machine viewing the report has no internet | Tabular data remains readable offline. To view charts, open the report on an internet-connected machine |
 
+---
+
+## 9. Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting pull requests. Key points:
+
+- Branch off `main`; submit pull requests against `main` at https://github.com/qualcomm/aic-validation-suite
+- All commits must carry a DCO sign-off (`git commit -s`)
+- New test files must include a `@pytest.mark.tc_id` marker; run `python tools/assign_tc_ids.py` to assign one
+- Run `python tools/rewrite_license_header.py --check` to verify license headers before pushing
+
+---
+
+## 10. Security
+
+If you discover a security vulnerability in this framework — particularly one involving credential handling, SSH/Redfish client behaviour, or sensitive data leakage in logs — please read [SECURITY.md](SECURITY.md) for the responsible disclosure process.
+
+**Do not** open a public GitHub issue for unreleased vulnerabilities. Use GitHub's private advisory reporting at https://github.com/qualcomm/aic-validation-suite/security/advisories/new instead.
+
+---
+
+## 11. Code of Conduct
+
+This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). By participating, you agree to uphold its standards. Instances of unacceptable behaviour may be reported to the project maintainers via the repository's GitHub Discussions or through the reporting mechanisms described in `CODE_OF_CONDUCT.md`.
+
+---
+
+## 12. License
+
+This project is licensed under the **BSD-3-Clause-Clear** license. See [LICENSE.txt](LICENSE.txt) for the full license text.
+
+```
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+SPDX-License-Identifier: BSD-3-Clause-Clear
+```

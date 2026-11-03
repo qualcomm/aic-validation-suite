@@ -15,7 +15,7 @@ The following versions of the aic-validation-suite receive active security suppo
 | Latest (`main` branch) | :white_check_mark: |
 | Prior release tags     | :x: (upgrade recommended) |
 
-> **Maintainer action before publication:** Identify the maintained SFT release tags or branches. Do not identify `main` as the sole supported version unless that matches the factory deployment model.
+We strongly recommend always running the latest version of the suite. Older releases do not receive security patches.
 
 ---
 
@@ -49,9 +49,7 @@ Please include the following details when reporting a vulnerability:
 
 ## Coordinated Disclosure
 
-Security reports will be handled through the approved Qualcomm vulnerability-management process. This document does not promise project-specific acknowledgement, update, or remediation service levels.
-
-> **Maintainer action before publication:** Confirm the confidential reporting channel, monitoring ownership, and whether GitHub Private Vulnerability Reporting is enabled. Replace generic references to a Product Security team with the approved contact path.
+**Maintainer action before publication:** Confirm the confidential reporting channel, monitoring ownership, and whether GitHub Private Vulnerability Reporting is enabled. Replace generic references to a Product Security team with the approved contact path.
 
 ---
 
@@ -101,4 +99,3 @@ For security-related inquiries:
 - **GitHub Issues** (public CVEs only): https://github.com/qualcomm/aic-validation-suite/issues
 
 Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-

@@ -1,6 +1,6 @@
-# Contributing to the Server Validation Framework
+# Contributing to aic-validation-suite
 
-Hi there! We're thrilled that you'd like to contribute to this project. Your help is essential for keeping the AI200 Server Validation Framework great and for making it better.
+Hi there! We're thrilled that you'd like to contribute to this project. Your help is essential for keeping the AIC Validation Suite great and for making it better.
 
 This document covers everything you need to know to contribute effectively: setting up your development environment, branching strategy, commit conventions, pull request process, code review expectations, and testing requirements.
 
@@ -30,21 +30,8 @@ Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md). By participati
 
 ## 2. License
 
-By contributing to this project, you agree that your contributions will be licensed under the [Apache License 2.0](LICENSE.txt) as used by this project. Please read the license before submitting your first contribution.
+By contributing to this project, you agree that your contributions will be licensed under the [BSD-3-Clause-Clear License](LICENSE.txt) as used by this project. Please read the license before contribution.
 
-All source files must carry the standard Qualcomm copyright and SPDX license header:
-
-```python
-# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-# SPDX-License-Identifier: Apache-2.0
-```
-
-Use the provided tool to apply or verify license headers across the codebase:
-
-```bash
-python tools/rewrite_license_header.py --check   # verify headers
-python tools/rewrite_license_header.py           # apply missing headers
-```
 
 ---
 
@@ -54,7 +41,7 @@ python tools/rewrite_license_header.py           # apply missing headers
 
 - Python 3.9 or newer
 - Git
-- SSH access to an AI200 DUT (Device Under Test) for integration testing
+- SSH access to a DUT (Device Under Test) for integration testing
 - Network reachability to the DUT's BMC (for Redfish/IPMI tests)
 
 ### Steps
@@ -62,7 +49,7 @@ python tools/rewrite_license_header.py           # apply missing headers
 **1. Fork and clone the repository:**
 
 ```bash
-git clone https://github.com/<username>/aic-validation-suite.git
+git clone git@github.com:qualcomm/aic-validation-suite.git
 cd aic-validation-suite/AI200/SFT
 ```
 
@@ -105,7 +92,7 @@ git remote add upstream https://github.com/qualcomm/aic-validation-suite.git
 python -m pytest --collect-only -q
 ```
 
-Expected result: test collection completes without errors. Do not enforce a fixed test count in this guide.
+Expected output: `218 tests collected`.
 
 **8. Configure a DUT for integration testing** by editing `config/server_config.yaml` with your server's connection details. See the [README](README.md) for full configuration instructions.
 
@@ -115,7 +102,7 @@ Expected result: test collection completes without errors. Do not enforce a fixe
 
 In general, contributors should develop on branches based off of `main` and pull requests should be made against `main`.
 
-- **`main`** — default integration branch, subject to the configured branch-protection and release process.
+- **`main`** — stable, always-releasable branch. All PRs target `main`.
 - **Feature branches** — named `feature/<short-description>` (e.g., `feature/add-nvme-wear-test`).
 - **Bug fix branches** — named `fix/<short-description>` (e.g., `fix/redfish-timeout-handling`).
 - **Test category branches** — named `tests/<category>/<description>` (e.g., `tests/pcie/add-bifurcation-check`).
@@ -311,7 +298,7 @@ All pull requests must satisfy the following requirements:
 python -m pytest --collect-only -q
 ```
 
-Test collection must complete without errors. Test counts may change as tests are added, removed, split, or consolidated.
+The total collected count must remain **218** (or increase if you are adding new tests). No collection errors are acceptable.
 
 #### 2. License Headers Present
 
@@ -345,7 +332,7 @@ python -m pytest tests/ -m "not server_sanity" -v
 
 #### 6. Integration Tests on a Live DUT (for test changes)
 
-If your PR adds or modifies test logic in `tests/`, you are expected to run the affected test category against a live AI200 DUT and include the results (pass/fail summary) in the PR description. At minimum, run:
+If your PR adds or modifies test logic in `tests/`, you are expected to run the affected test category against a live DUT and include the results (pass/fail summary) in the PR description. At minimum, run:
 
 ```bash
 python -m pytest tests/<category>/ -v
@@ -401,7 +388,7 @@ python -m pytest -m "server_sanity and not reset" -v
 
 ## 10. Security Analysis of Pull Requests
 
-To maintain the security and integrity of this project, pull requests are scanned using the security checks configured and enabled for the repository to detect insecure coding patterns and potential security flaws.
+To maintain the security and integrity of this project, all pull requests from external contributors are automatically scanned using **Semgrep** to detect insecure coding patterns and potential security flaws.
 
 - **Static Analysis with Semgrep**: We use Semgrep to perform lightweight, fast static analysis on every PR. This helps identify risky code patterns — such as hardcoded credentials, insecure SSH options, or unsafe subprocess usage — early in the development process.
 - **Contributor Responsibility**: If any issues are flagged, contributors are expected to resolve them before the PR can be merged.

@@ -62,7 +62,7 @@ Instances of abusive, harassing, or otherwise unacceptable behavior may be repor
 
 All project maintainers are obligated to respect the privacy and security of the reporter of any incident.
 
-> **Maintainer action before publication:** Add a specific, monitored confidential reporting channel for external contributors. Confirm any reference to Qualcomm internal ethics and compliance channels with the responsible policy owner.
+For issues involving Qualcomm employees or Qualcomm-managed infrastructure, you may also report concerns through Qualcomm's internal ethics and compliance channels.
 
 ---
 
