@@ -1,332 +1,217 @@
-<!--
-  Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+# AIC Validation Suite
 
-  SPDX-License-Identifier: BSD-3-Clause-Clear
--->
-# AI200 Server Sanity Test Framework
+A comprehensive validation and testing framework for Qualcomm AI Compute (QAIC) server platforms
+(AI200, AI250, AI300, and future platforms).
 
-A pytest-based hardware validation framework that connects to an AI200 server
-(the **Device Under Test**, or DUT) over SSH from a controller machine and
-runs a suite of **218 sanity checks** across BIOS, BMC/IPMI, boot, CPU, KVM
-availability, LLM benchmark, network interfaces, NUMA, OS, PCIe, reset, secure
-boot, and NVMe storage.
+## Overview
 
-Nothing is installed on the DUT by the test suite at run time — the framework
-executes standard Linux tools (`lspci`, `dmidecode`, `ipmitool`, `nvme`, `fio`,
-`sysbench`, etc.) remotely over SSH, parses the output, and compares it against
-thresholds and factory golden values in the config files.
+The AIC Validation Suite provides a structured approach to validating Qualcomm QAIC server
+platform hardware and software stacks. It includes automated test cases for hardware components,
+firmware, operating system configuration, network interfaces, and AI accelerator functionality.
 
-**Target DUT OS:** Ubuntu 22.04 or 24.04. **Controller:** any Linux/macOS/Windows
-host with Python 3.9+ and SSH access to the DUT.
+## Features
 
----
+- **Hardware Validation**: CPU, memory, storage, and PCIe device verification
+- **Firmware Testing**: BIOS/UEFI and BMC firmware validation
+- **OS Validation**: Operating system configuration and compliance checks
+- **Network Testing**: Interface configuration and connectivity validation
+- **AI Accelerator Tests**: QAIC device detection, initialization, and performance benchmarks
+- **LLM Performance**: Large Language Model inference benchmarks and validation
+- **Security Checks**: Basic security configuration validation
 
-## Table of Contents
-
-1. [Overview](#1-overview)
-2. [Prerequisites](#2-prerequisites)
-3. [Installation](#3-installation)
-4. [DUT provisioning (`setup_environment.py`)](#4-dut-provisioning-setup_environmentpy)
-5. [Running the tests](#5-running-the-tests)
-6. [Configuration](#6-configuration)
-7. [Reports](#7-reports)
-8. [Troubleshooting](#8-troubleshooting)
-
----
-
-## 1. Overview
-
-### Data flow
+## Repository Structure
 
 ```
-+-----------------------+        SSH        +------------------------+
-|  Controller           |  ---------------> |  DUT (AI200 server)    |
-|                       |                   |                        |
-|  pytest tests/        |  <--------------- |  runs Linux tools:     |
-|  parses output        |      stdout       |    lspci, dmidecode,   |
-|  writes HTML report   |                   |    ipmitool, fio, ...  |
-+-----------------------+                   +------------------------+
+aic-validation-suite/
+├── AI200/                    # Platform-specific test cases (AI200)
+│   └── SFT/                  # System Functional Tests
+├── CODE_OF_CONDUCT.md        # Community guidelines
+├── CONTRIBUTING.md           # Contribution guidelines
+├── LICENSE.txt               # License information
+├── README.md                 # This file
+└── SECURITY.md               # Security policy
 ```
 
-The framework:
+## Prerequisites
 
-1. Loads `config/server_config.yaml` (per-unit values: IPs, credentials,
-   factory golden values) merged over `config/common_config.yaml` (shared
-   AI200 baseline thresholds).
-2. Opens a single SSH session to the DUT (optionally through a jump host).
-3. Runs the collected tests. Each test executes a small number of shell
-   commands on the DUT, parses the output, and asserts against a threshold
-   or expected value from config.
-4. Emits a self-contained, timestamped HTML report at
-   `reports/SFT_<YYYYMMDD_HHMMSS>_SN<mb_serial>.html` and a per-test
-   `commands.log` under `reports/logs/run_<timestamp>/`.
+- Linux-based operating system (Ubuntu 20.04+ or RHEL 8+ recommended)
+- Python 3.8 or later
+- `git` installed
+- Access to a Qualcomm QAIC-equipped server (AI200, AI250, AI300, or compatible platform)
+- QAIC SDK installed and configured
 
-### Test categories
+## Getting Started
 
-| Category | Tests | Marker | Notes |
-|---|---|---|---|
-| BIOS | 30 | `bios` | Boot, CPU, DIMM, memory, Redfish |
-| BMC | 19 | `bmc` | IPMI connectivity, FRU, sensors, power control, Redfish firmware |
-| Boot | 10 | `boot` | UEFI boot entries, boot order |
-| Compliance | 4 | `compliance` | Standards checks |
-| CPU | 21 | `cpu` | Info, frequency, sysbench, stress |
-| KVM | 5 | `kvm` | Install/availability probe (no VMs launched) |
-| LLM benchmark | 1 | `performance` | Runs a pre-compiled QPC on the AI200 (see section 5) |
-| Network | 5 | `network` | Interface state, MAC, MTU |
-| NUMA | 16 | `numa` | Topology, policies |
-| OS | 21 | `os` | Filesystem, info, packages, services, time, USB |
-| PCIe | 39 | `pcie` | Devices, switch topology, QAIC health |
-| Reset | 3 | `reset` | FLR, system reboot, BMC reboot (disruptive — see section 5) |
-| Security | 5 | `security` | AMD SEV, Secure Boot, mokutil |
-| Storage | 39 | `storage` | NVMe info + fio IOPS/bandwidth (parametrized per drive) |
-
-Total collected under `-m server_sanity`: **218**.
-
----
-
-## 2. Prerequisites
-
-**Controller machine:**
-
-- Python 3.9 or newer
-- SSH client
-- Network reachability to the DUT (directly or through a jump host)
-
-**DUT (Ubuntu 22.04 or 24.04):**
-
-- SSH server enabled
-- Passwordless sudo, or a sudo password set in `server_config.yaml`
-- AI200 platform software installed under `/opt/qti-aic/` (provides
-  `qaic-util` and the QAIC dev libs used by the LLM benchmark)
-
-**Internet access on the DUT is required *only* at initial provisioning time**
-— `setup_environment.py` installs packages and downloads Python wheels via
-`apt` and `pip`. After provisioning, the DUT can be disconnected from the
-network and the test suite runs fully offline.
-
----
-
-## 3. Installation
-
-**1. Clone the repository:**
+### Clone the Repository
 
 ```bash
-git clone <repository-url> server-validation-framework
-cd server-validation-framework
+git clone https://github.com/quic/aic-validation-suite
+cd aic-validation-suite
 ```
 
-**2. Install controller-side Python dependencies:**
+### Install Dependencies
 
 ```bash
-python3 -m pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
-**3. Edit `config/server_config.yaml`** with your DUT's connection details.
-The shipped file uses placeholders (`<set-dut-ip>`, etc.) — see section 6 for
-the fields you need to fill in.
-
-**4. Verify test collection:**
+### Set Up the Environment
 
 ```bash
-python3 -m pytest --collect-only -q
+python setup_environment.py
 ```
 
-Expected output: `218 tests collected`.
+## Quick Start
 
----
-
-## 4. DUT provisioning (`setup_environment.py`)
-
-Run this **once**, from the controller, while the DUT has internet access:
+Run all system functional tests for the AI200 platform:
 
 ```bash
-python3 setup_environment.py
+cd AI200/SFT
+python run_tests.py
 ```
 
-What it does (in order):
-
-1. Installs controller-side Python packages from `requirements.txt`
-2. Opens an SSH session to the DUT
-3. Installs required `apt` packages on the DUT (`fio`, `sysbench`, `ipmitool`,
-   `nvme-cli`, `smartmontools`, `lm-sensors`, `rasdaemon`, `mokutil`,
-   `efibootmgr`, and other hardware/diagnostics tools)
-4. Installs the kernel-specific `linux-tools-<kernel>` package for `cpupower`
-5. Post-install configuration (lm-sensors detection, CPU governor,
-   `rasdaemon` service)
-6. **Stages the LLM benchmark wheel cache** — downloads `numpy`, `protobuf`,
-   and `pip` wheels into `/opt/qaic-benchmark-wheels/` on the DUT and
-   validates them by installing offline into a scratch venv. This lets the
-   LLM benchmark test run later without any network access on the DUT.
-7. Verifies every critical tool is functional (runs `--version` on each)
-8. Emits a summary report
-
-CLI options:
+Run a specific test category:
 
 ```bash
-python3 setup_environment.py --skip-apt      # apt packages already installed
-python3 setup_environment.py --skip-pip      # skip local pip install
-python3 setup_environment.py --only-pip      # install controller deps only, no SSH
-python3 setup_environment.py --config path/to/server_config.yaml
-python3 setup_environment.py --log-level DEBUG
+python run_tests.py --category hardware
+python run_tests.py --category firmware
+python run_tests.py --category network
+python run_tests.py --category ai_accelerator
 ```
 
-**Once setup is complete, the DUT no longer needs internet access.** The
-factory workflow is: connect DUT to network, run `setup_environment.py`,
-disconnect, then run the test suite.
+## Configuration
 
----
-
-## 5. Running the tests
-
-### Full sanity suite (218 tests)
+Test configuration is managed through YAML configuration files located in the `config/` directory
+of each platform subdirectory. Edit the configuration file appropriate for your platform before
+running tests:
 
 ```bash
-python3 -m pytest -m server_sanity -v
+# Example for AI200
+vi AI200/SFT/config/test_config.yaml
 ```
 
-Reboot/reset tests (`test_ai200_flr.py`, `test_bmc_reboot.py`,
-`test_system_reboot.py`) are automatically reordered to run last so they
-don't interrupt the non-disruptive tests.
+Key configuration options:
 
-### Skip disruptive tests
+| Option             | Description                              | Default     |
+|--------------------|------------------------------------------|-------------|
+| `server_ip`        | IP address of the server under test      | `127.0.0.1` |
+| `bmc_ip`           | BMC/iDRAC IP address                     | Required    |
+| `ssh_user`         | SSH username for server access           | `root`      |
+| `qaic_device_ids`  | List of QAIC device IDs to test          | `[0]`       |
+| `report_dir`       | Directory for test reports               | `./reports` |
 
-If you don't want any resets or reboots:
+## Running Tests
+
+### Full Validation Suite
 
 ```bash
-python3 -m pytest -m "server_sanity and not reset and not reboot" -v
+python run_tests.py --all
 ```
 
-### Run one category or one file
+### Selective Test Execution
 
 ```bash
-python3 -m pytest tests/pcie/ -v
-python3 -m pytest tests/storage/test_storage_iops.py -v
+# Run only hardware tests
+python run_tests.py --category hardware
+
+# Run only LLM performance benchmarks
+python run_tests.py --category llm_performance
+
+# Run tests and generate an HTML report
+python run_tests.py --all --report html
 ```
 
-### Run a single test by ID
+### Test Output
 
-Every test carries a stable `@pytest.mark.tc_id("CATEGORY-NNN")` marker
-(visible in the HTML report). To rerun one or more:
+Test results are written to the `reports/` directory. Supported formats include:
+- JSON (`reports/results.json`)
+- HTML (`reports/report.html`)
+- JUnit XML (`reports/junit.xml`)
 
-```bash
-python3 -m pytest --tc CPU-002                    # single ID
-python3 -m pytest --tc CPU-002,STORAGE-015        # comma list
-python3 -m pytest --tc CPU-001..CPU-010           # range
-python3 -m pytest tests/cpu/ --tc 2,3,10          # bare numbers + category from path
-```
+## Troubleshooting
 
-### LLM benchmark
+### QAIC Device Not Detected
 
-The LLM benchmark test (`tests/llm_performance/test_llm_benchmarks.py`)
-runs a pre-compiled QPC on the AI200 for inference-throughput measurement.
-It does **not** compile a QPC.
+**Symptom**: Tests fail with `QAIC device not found` or `No QAIC devices enumerated`.
 
-Provide the pre-compiled QPC path in `config/server_config.yaml`:
+**Resolution**:
+1. Verify the QAIC card is physically seated and powered.
+2. Check PCIe enumeration: `lspci | grep -i qualcomm`
+3. Confirm the QAIC driver is loaded: `lsmod | grep qaic`
+4. Reload the driver if necessary: `sudo modprobe -r qaic && sudo modprobe qaic`
+5. Review dmesg output: `dmesg | grep -i qaic`
 
-```yaml
-llm_benchmark:
-  qpc_path: "/path/to/precompiled/qpc"    # null (default) => step 2 skipped
-  powerstress_path: "/opt/qti-aic/tools/PowerStress"   # null => step 3 skipped
-```
+### SSH Connection Failures
 
-If `qpc_path` is unset or the file is absent, the LLM step is skipped
-gracefully — the test still runs Step 1 (QID<->QID bandwidth measurement)
-which uses only the DUT's system Python.
+**Symptom**: Tests fail with `SSH connection refused` or `Authentication failed`.
 
----
+**Resolution**:
+1. Confirm the server IP in the configuration file is correct.
+2. Verify SSH service is running on the target server: `systemctl status sshd`
+3. Confirm the SSH user credentials and key-based authentication is configured.
+4. Check firewall rules: `sudo firewall-cmd --list-all` or `sudo ufw status`
 
-## 6. Configuration
+### BMC/Redfish API Errors
 
-Two files, merged in order **`common_config.yaml` <- `server_config.yaml`**:
+**Symptom**: Firmware or BMC tests fail with `Redfish API error` or HTTP 4xx/5xx responses.
 
-- **`config/common_config.yaml`** — shared AI200 baseline: CPU/memory/storage/
-  network thresholds, benchmark parameters. Rarely edited.
-- **`config/server_config.yaml`** — per-unit values. This is what you edit
-  when onboarding a new server.
+**Resolution**:
+1. Confirm the BMC IP address and credentials in the configuration file.
+2. Test BMC connectivity: `ping <bmc_ip>`
+3. Verify the Redfish endpoint: `curl -k https://<bmc_ip>/redfish/v1`
+4. Ensure the BMC firmware is at a supported version.
 
-Minimum fields to fill in `server_config.yaml`:
+### Python Dependency Errors
 
-```yaml
-server:
-  ip: "<set-dut-ip>"
-  ssh_user: "user"
-  ssh_password: null           # or set ssh_key_file
-  sudo_password: null          # or configure NOPASSWD sudo on the DUT
-  # For DUTs reachable only through a bastion host:
-  jump_host: null
-  jump_user: null
-  jump_password: null
+**Symptom**: `ModuleNotFoundError` or `ImportError` when running tests.
 
-bmc:
-  ip: "<set-bmc-ip>"
-  username: "root"
-  password: null
+**Resolution**:
+1. Ensure you are using Python 3.8 or later: `python --version`
+2. Reinstall dependencies: `pip install --force-reinstall -r requirements.txt`
+3. Consider using a virtual environment:
+   ```bash
+   python -m venv venv
+   source venv/bin/activate
+   pip install -r requirements.txt
+   ```
 
-network:
-  interfaces:
-    - "<set-nic-name>"         # e.g. enx00e04c534798 — from `ip link` on the DUT
-```
+### Permission Denied Errors
 
-Factory golden values (CPU stepping, DIMM count/part/speed, NVMe models,
-firmware versions, MAC addresses, CPLD versions) live under `factory:` in
-`server_config.yaml` and must match the unit under test. Factory tests
-**fail** (not skip) if a golden is absent — this forces explicit
-per-unit configuration.
+**Symptom**: Tests fail with `Permission denied` when accessing hardware interfaces.
 
-### Multi-server profiles
+**Resolution**:
+1. Run tests with appropriate privileges: `sudo python run_tests.py`
+2. Add your user to the required groups: `sudo usermod -aG dialout,video $USER`
+3. Verify udev rules are configured for QAIC devices.
 
-Add named environment blocks under `environments:` and select at run time:
+### Test Report Not Generated
 
-```yaml
-environments:
-  example-unit:
-    server:
-      ip: "10.0.0.10"
-      ssh_password: "..."
-    bmc:
-      ip: "10.0.0.11"
-      password: "..."
-```
+**Symptom**: Tests complete but no report file is found in `reports/`.
 
-```bash
-python3 -m pytest --env example-unit -v
-```
+**Resolution**:
+1. Verify the `report_dir` path in the configuration file.
+2. Ensure the directory exists and is writable: `mkdir -p reports && chmod 755 reports`
+3. Check for errors in the test runner log: `cat logs/test_runner.log`
 
-The `SERVER_CONFIG` and `COMMON_CONFIG` environment variables override
-config paths for CI.
+## Contributing
 
----
+We welcome contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on how to
+submit bug reports, feature requests, and pull requests.
 
-## 7. Reports
+## Code of Conduct
 
-Each run produces:
+This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). By
+participating, you are expected to uphold this code.
 
-- **`reports/SFT_<timestamp>_SN<mb_serial>.html`** — self-contained HTML
-  report with pass/fail badges, per-test criteria, DUT info panel (OS,
-  CPU, memory, motherboard/PCIe-switch/DC-SCM serials, NVMe inventory),
-  and captured command output.
-- **`reports/logs/run_<timestamp>/<test>/commands.log`** — full SSH
-  command transcript per test.
+## Security
 
-Optional email delivery:
+For information about reporting security vulnerabilities, see [SECURITY.md](SECURITY.md).
 
-```bash
-python3 -m pytest -m server_sanity --email you@example.com
-```
+## License
 
-SMTP settings live under `notifications.email` in `server_config.yaml`.
+This project is licensed under the BSD 3-Clause Clear License.
+See [LICENSE.txt](LICENSE.txt) for the full license text.
 
----
+SPDX-License-Identifier: BSD 3-Clause Clear License
 
-## 8. Troubleshooting
-
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| `SSH connection failed` | Wrong IP/credentials, or DUT not reachable | Verify with `ssh <user>@<ip>` manually; if using a jump host, also verify jump reachability |
-| Tests SKIP with "sudo required" | `sudo_password` not set and DUT has no `NOPASSWD` sudoers rule | Set `server.sudo_password` in config, or configure `NOPASSWD` on the DUT |
-| Factory tests FAIL with "golden not set" | `factory:` block missing values for this specific unit | Populate `factory.mac`, `factory.firmware`, `factory.storage`, etc. with the unit's actual values (from `ipmitool fru`, `nvme list`, `dmidecode`, etc.) |
-| LLM benchmark FAILS with "wheel cache not found" | `setup_environment.py` never ran on this DUT with internet, or the wheel-cache download failed | Reconnect the DUT to the internet, run `python setup_environment.py --skip-apt` |
-| LLM benchmark SKIPS step 2 | `llm_benchmark.qpc_path` is unset or the file is absent on the DUT | Set `qpc_path` to a valid path to a pre-compiled QPC on the DUT |
-| Reset tests hang or timeout | Slow POST or degraded MHI recovery | Increase `tests.system_reboot.poll_timeout_seconds` (default 2400s / 40 min) and `tests.ai200_pf_flr.mhi_recovery_timeout_seconds` (default 90s) in config |
-| HTML report opens but charts are blank | LLM benchmark report uses Chart.js from a CDN; the machine viewing the report has no internet | Tabular data remains readable offline. To view charts, open the report on an internet-connected machine |
-
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
