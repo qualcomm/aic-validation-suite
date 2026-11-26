@@ -33,6 +33,7 @@ import datetime
 import logging
 import os
 import re
+import shlex
 import struct
 import subprocess
 import sys
@@ -273,7 +274,7 @@ def discover_ready_devices(qaic_util_cmd: str) -> List[Dict[str, Any]]:
     log.info(f"[Discovery] Running: {qaic_util_cmd}")
     try:
         result = subprocess.run(
-            qaic_util_cmd, shell=True, capture_output=True, text=True, timeout=60
+            shlex.split(qaic_util_cmd), shell=False, capture_output=True, text=True, timeout=60
         )
         output = result.stdout
     except Exception as exc:
@@ -1065,3 +1066,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

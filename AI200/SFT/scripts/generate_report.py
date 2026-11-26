@@ -939,11 +939,10 @@ def build_qid_bw_section(qid_bw_rows: List[Dict], socs_per_card: int = 24) -> st
         p   = pcie_path_for_pair(src, dst, socs_per_card)
         path_rows.setdefault(p, []).append(r)
 
-    def _avg_bw(rows_list):
-        return (sum(safe_float(r.get("avg_gbps", 0)) for r in rows_list) / len(rows_list)
-                if rows_list else 0)
+    def _max_bw(rows_list):
+        return max((safe_float(r.get("avg_gbps", 0)) for r in rows_list), default=0)
 
-    avg_by_path = {p: _avg_bw(path_rows[p]) for p in _ALL_PATHS}
+    max_by_path = {p: _max_bw(path_rows[p]) for p in _ALL_PATHS}
 
     chart_labels = [f"{r.get('src_qid','?')}\u2194{r.get('dst_qid','?')}" for r in with_data]
     chart_bw     = [safe_float(r.get("avg_gbps", 0)) for r in with_data]
@@ -963,8 +962,6 @@ def build_qid_bw_section(qid_bw_rows: List[Dict], socs_per_card: int = 24) -> st
         nodata_html = (f'<div class="nodata-note"><strong>&#9888; No Bandwidth Data</strong> '
                        f'for {len(no_data)} pair(s) (Count=0): {esc(pairs_str)}</div>')
 
-    _OUTLIER_PCT = 5.0
-
     table_rows = []
     for i, r in enumerate(qid_bw_rows):
         src   = int(r.get("src_qid", 0))
@@ -973,19 +970,8 @@ def build_qid_bw_section(qid_bw_rows: List[Dict], socs_per_card: int = 24) -> st
         pcie_path = pcie_path_for_pair(src, dst, socs_per_card)
         if count > 0:
             pair_bw   = safe_float(r.get("avg_gbps", 0))
-            path_avg  = avg_by_path.get(pcie_path, 0)
-            is_outlier = (path_avg > 0 and
-                          abs(pair_bw - path_avg) / path_avg * 100 > _OUTLIER_PCT)
-            if is_outlier:
-                deviation = (pair_bw - path_avg) / path_avg * 100
-                dev_str   = f"+{deviation:.1f}%" if deviation > 0 else f"{deviation:.1f}%"
-                row_style = (' style="background:#fecaca;" title="BW outlier: ' + dev_str +
-                             ' from path avg ' + fmt(path_avg, 2) + ' GB/s"')
-                bw_cell   = (f'<td class="num" style="color:#b91c1c;font-weight:700">'
-                             f'{fmt(pair_bw)} &#9888;</td>')
-            else:
-                row_style = ""
-                bw_cell   = f'<td class="hl">{fmt(pair_bw)}</td>'
+            row_style = ""
+            bw_cell   = f'<td class="hl">{fmt(pair_bw)}</td>'
             path_cell = f'<td>{pcie_path_badge(pcie_path)}</td>'
             min_cell  = f'<td class="num">{fmt(safe_float(r.get("min_gbps", 0)))}</td>'
             max_cell  = f'<td class="num">{fmt(safe_float(r.get("max_gbps", 0)))}</td>'
@@ -1014,13 +1000,13 @@ def build_qid_bw_section(qid_bw_rows: List[Dict], socs_per_card: int = 24) -> st
     )
 
     cat_labels  = [p for p in _ALL_PATHS if path_rows[p]]
-    cat_vals    = [round(avg_by_path[p], 2) for p in cat_labels]
+    cat_vals    = [round(max_by_path[p], 2) for p in cat_labels]
     cat_colors  = "[" + ", ".join(
         _PATH_CHART_COLOR.get(p, '"rgba(100,116,139,0.85)"') for p in cat_labels
     ) + "]"
     chart_cat_js = bar_chart(
         "mq_cat", cat_labels,
-        [{"label": "Avg BW (GB/s)", "data": cat_vals, "bg": cat_colors}],
+        [{"label": "Max BW (GB/s)", "data": cat_vals, "bg": cat_colors}],
         y_label="GB/s", y_min=0,
     )
 
@@ -1066,10 +1052,10 @@ def build_qid_bw_section(qid_bw_rows: List[Dict], socs_per_card: int = 24) -> st
     for p in _ALL_PATHS:
         if not path_rows[p]:
             continue
-        avg_v = avg_by_path[p]
+        max_v = max_by_path[p]
         stats_items.append(
-            f'<div class="sb pass"><div class="val">{fmt(avg_v, 2)}</div>'
-            f'<div class="lbl">{esc(p)} Avg (GB/s)</div></div>'
+            f'<div class="sb pass"><div class="val">{fmt(max_v, 2)}</div>'
+            f'<div class="lbl">{esc(p)} Max (GB/s)</div></div>'
         )
     stats_html = '<div class="sg">' + "".join(stats_items) + '</div>'
 
@@ -1077,9 +1063,7 @@ def build_qid_bw_section(qid_bw_rows: List[Dict], socs_per_card: int = 24) -> st
 <section class="sec" id="tc3">
   <div class="stitle"><span class="btc">TC3</span> SOC-to-SOC Bandwidth &nbsp;{status_badge(overall_bw_status)}</div>
   <div class="sdesc">All QID-QID bandwidth test pairs. PCIe switch path is derived from QID topology.
-    Pairs with no bandwidth data are marked <strong>FAIL</strong>.
-    Rows highlighted in <span style="background:#fecaca;padding:1px 5px;border-radius:3px;font-size:11px;font-weight:600;color:#b91c1c">red &#9888;</span>
-    deviate more than &plusmn;{_OUTLIER_PCT:.0f}% from their path-type average.</div>
+    Pairs with no bandwidth data are marked <strong>FAIL</strong>.</div>
   {legend_html}
   {nodata_html}
   {stats_html}
@@ -1089,7 +1073,7 @@ def build_qid_bw_section(qid_bw_rows: List[Dict], socs_per_card: int = 24) -> st
       <canvas id="mq_bw"></canvas>
     </div>
     <div class="cbox">
-      <div class="ctitle">Avg BW by PCIe Switch Path (GB/s)</div>
+      <div class="ctitle">Max BW by PCIe Switch Path (GB/s)</div>
       <canvas id="mq_cat"></canvas>
     </div>
   </div>
@@ -1510,7 +1494,11 @@ def _topo2_switch_box(up_node: Dict, down_nodes: List[Dict],
     desc  = up_node.get("description", "")
     bw    = _topo_bw_gbps(speed, width)
     gen   = _topo_speed_to_gen(speed)
-    aer_t = aer_c + aer_u + aer_r
+    # Aggregate AER from upstream + all downstream ports
+    total_aer_c = aer_c + sum(n.get("aer_correctable", 0) for n in down_nodes)
+    total_aer_u = aer_u + sum(n.get("aer_uncorrectable", 0) for n in down_nodes)
+    total_aer_r = aer_r + sum(n.get("aer_root_error", 0) for n in down_nodes)
+    aer_t = total_aer_c + total_aer_u + total_aer_r
     bw_s  = f"{bw} GB/s" if bw > 0 else ""
     nid   = bdf.replace(":", "_").replace(".", "_")
     did   = f"tn_{nid}"
@@ -1549,12 +1537,12 @@ def _topo2_switch_box(up_node: Dict, down_nodes: List[Dict],
         f'<div class="topo2-info">{esc(gen)} {esc(speed)}'
         f'{(" | " + esc(width)) if width not in ("Unknown", "") else ""}</div>'
         f'{vendor_div}'
-        f'<div class="topo2-aer" style="color:{aer_cl}">{aer_ic} CE:{aer_c} UE:{aer_u}</div>'
+        f'<div class="topo2-aer" style="color:{aer_cl}">{aer_ic} CE:{total_aer_c} UE:{total_aer_u} RE:{total_aer_r}</div>'
         f'<div class="cbc" id="{did}" style="background:rgba(0,0,0,0.3);border-radius:4px;'
         f'padding:4px;margin-top:4px;text-align:left;font-size:9px;color:rgba(255,255,255,0.9)">'
         f'<div><strong>\u2191 Upstream:</strong> {esc(bdf)} | {esc(speed)} {esc(width)} | {esc(stat)}</div>'
         f'<div>Vendor: {esc(desc) if desc else "N/A"}</div>'
-        f'<div>BW: {bw_s or "N/A"} &nbsp; AER: Corr={aer_c} Uncorr={aer_u} Root={aer_r}</div>'
+        f'<div>BW: {bw_s or "N/A"} &nbsp; AER: Corr={total_aer_c} Uncorr={total_aer_u} Root={total_aer_r}</div>'
         f'<div style="margin-top:4px"><strong>\u2193 Downstream ports:</strong></div>'
         f'{ds_rows}'
         f'</div></div>'
