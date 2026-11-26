@@ -20,6 +20,7 @@ import csv
 import logging
 import os
 import re
+import shlex
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -67,6 +68,7 @@ class QAICInferenceSession:
         activate: bool = True,
         enable_debug_logs: bool = False,
     ):
+
         if device_ids is not None:
             devices = qaicrt.QIDList(device_ids)
             self.context = qaicrt.Context(devices)
@@ -91,9 +93,13 @@ class QAICInferenceSession:
         self.binding_index_map = {b.name: b.index for b in self.bindings}
         prog_properties = qaicrt.QAicProgramProperties()
         prog_properties.dataPathTimeoutMs = 60_000
-        if device_ids and len(device_ids) > 1:
-            prog_properties.devMapping = ":".join(map(str, device_ids))
-        self.program = qaicrt.Program(self.context, None, qpc, prog_properties)
+        dev_id_non_mq = None
+        if device_ids:
+            if len(device_ids) == 1:
+                dev_id_non_mq = device_ids[0]
+            elif len(device_ids) > 1:
+                prog_properties.devMapping = ":".join(map(str, device_ids))
+        self.program = qaicrt.Program(self.context, dev_id_non_mq, qpc, prog_properties)
         assert self.program.load() == qaicrt.QStatus.QS_SUCCESS, "Failed to load program"
         if activate:
             self.activate()
@@ -580,7 +586,7 @@ def _get_ready_qid_groups(
     log(f"[Device Discovery] Running: {qaic_util_cmd}")
     try:
         result = subprocess.run(
-            qaic_util_cmd, shell=True, capture_output=True, text=True, timeout=60
+            shlex.split(qaic_util_cmd), shell=False, capture_output=True, text=True, timeout=60
         )
         output = result.stdout
     except Exception as exc:
@@ -1191,3 +1197,4 @@ if __name__ == "__main__":
     )
     logger.info(f"Results CSV    : {csv_path}")
     logger.info(f"Overall status : {overall_status}")
+

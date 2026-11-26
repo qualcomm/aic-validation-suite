@@ -34,6 +34,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import subprocess
 import threading
 import time
@@ -102,8 +103,8 @@ def get_pcie_path_for_bdf(bdf: str, logger: logging.Logger) -> Tuple[Optional[li
     """
     try:
         result = subprocess.run(
-            f"lspci -s {bdf} -PPP",
-            shell=True, capture_output=True, text=True, timeout=10,
+            ["lspci", "-s", bdf, "-PPP"],
+            shell=False, capture_output=True, text=True, timeout=10,
         )
         stdout = result.stdout.strip()
     except Exception as exc:
@@ -156,8 +157,8 @@ def get_lspci_description(bdf: str) -> str:
     """
     try:
         result = subprocess.run(
-            f"lspci -s {bdf}",
-            shell=True, capture_output=True, text=True, timeout=5,
+            ["lspci", "-s", bdf],
+            shell=False, capture_output=True, text=True, timeout=5,
         )
         stdout = result.stdout.strip()
     except Exception:
@@ -210,7 +211,7 @@ class AERMonitor:
     def _run_setpci(self, command: str) -> Tuple[int, str]:
         try:
             result = subprocess.run(
-                command, shell=True, capture_output=True, text=True, timeout=5
+                shlex.split(command), shell=False, capture_output=True, text=True, timeout=5
             )
             return (result.returncode, result.stdout.strip())
         except Exception:
@@ -302,10 +303,13 @@ class PCIeLinkMonitor:
         """
         try:
             result = subprocess.run(
-                "lspci | egrep -i 'Qualcomm Technologies'",
-                shell=True, capture_output=True, text=True, timeout=10,
+                ["lspci"],
+                shell=False, capture_output=True, text=True, timeout=10,
             )
-            lspci_output = result.stdout.strip()
+            lspci_output = "\n".join(
+                line for line in result.stdout.splitlines()
+                if re.search(r'Qualcomm Technologies', line, re.IGNORECASE)
+            ).strip()
         except Exception as e:
             self._logger.error(f"[PCIe Monitor] Error running lspci: {e}")
             return []
@@ -381,10 +385,13 @@ class PCIeLinkMonitor:
         """Query LnkSta for *bdf* (must be fully domain-qualified)."""
         try:
             result = subprocess.run(
-                f'lspci -s {bdf} -vvv | egrep -i "lnksta"',
-                shell=True, capture_output=True, text=True, timeout=10,
+                ["lspci", "-s", bdf, "-vvv"],
+                shell=False, capture_output=True, text=True, timeout=10,
             )
-            output = result.stdout.strip()
+            output = "\n".join(
+                line for line in result.stdout.splitlines()
+                if re.search(r'lnksta', line, re.IGNORECASE)
+            ).strip()
             if not output:
                 return ("Unknown", "Unknown")
             for line in output.split('\n'):
@@ -412,7 +419,7 @@ class PCIeLinkMonitor:
         qaic_util_cmd = "/opt/qti-aic/tools/qaic-util -q"
         try:
             result = subprocess.run(
-                qaic_util_cmd, shell=True, capture_output=True, text=True, timeout=60
+                shlex.split(qaic_util_cmd), shell=False, capture_output=True, text=True, timeout=60
             )
             output = result.stdout
         except Exception as exc:
@@ -738,7 +745,7 @@ def collect_dmesg(
     """
     try:
         result = subprocess.run(
-            "dmesg -T", shell=True, capture_output=True, text=True, timeout=10
+            ["dmesg", "-T"], shell=False, capture_output=True, text=True, timeout=10
         )
         all_lines = result.stdout.splitlines()
     except Exception as e:
