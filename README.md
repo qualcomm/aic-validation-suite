@@ -1,7 +1,6 @@
 # AIC Validation Suite
 
-A comprehensive validation and testing framework for Qualcomm AI Compute (QAIC) server platforms
-(AI200, AI250, AI300, and future platforms).
+A validation and testing framework for Qualcomm AI Compute (QAIC) server platforms.
 
 ## Overview
 
@@ -32,21 +31,23 @@ aic-validation-suite/
 └── SECURITY.md               # Security policy
 ```
 
+For full setup and usage documentation, see **[AI200/SFT/README.md](AI200/SFT/README.md)**.
+
 ## Prerequisites
 
-- Linux-based operating system (Ubuntu 20.04+ or RHEL 8+ recommended)
-- Python 3.8 or later
+- Linux-based operating system (Ubuntu 22.04 or 24.04 recommended)
+- Python 3.9 or later
 - `git` installed
-- Access to a Qualcomm QAIC-equipped server (AI200, AI250, AI300, or compatible platform)
-- QAIC SDK installed and configured
+- Access to a supported Qualcomm QAIC-equipped server platform
+- QAIC SDK installed and configured under `/opt/qti-aic/` on the DUT
 
 ## Getting Started
 
 ### Clone the Repository
 
 ```bash
-git clone https://github.com/quic/aic-validation-suite
-cd aic-validation-suite
+git clone https://github.com/qualcomm/aic-validation-suite
+cd aic-validation-suite/AI200/SFT
 ```
 
 ### Install Dependencies
@@ -55,10 +56,33 @@ cd aic-validation-suite
 pip install -r requirements.txt
 ```
 
-### Set Up the Environment
+### Configure the Device Under Test (DUT)
+
+Edit `config/server_config.yaml` with your server's connection details:
+
+```yaml
+server:
+  ip: "<set-dut-ip>"
+  ssh_user: "user"
+  ssh_password: null        # or set ssh_key_file
+  sudo_password: null       # or configure NOPASSWD sudo on the DUT
+
+bmc:
+  ip: "<set-bmc-ip>"
+  username: "root"
+  password: null
+
+network:
+  interfaces:
+    - "<set-nic-name>"      # e.g. enx00e04c534798 — from `ip link` on the DUT
+```
+
+### Set Up the DUT Environment
+
+Run once from the controller while the DUT has internet access:
 
 ```bash
-python setup_environment.py
+python3 setup_environment.py
 ```
 
 ## Quick Start
@@ -66,67 +90,81 @@ python setup_environment.py
 Run all system functional tests for the AI200 platform:
 
 ```bash
-cd AI200/SFT
-python run_tests.py
+python3 -m pytest -m server_sanity -v
 ```
 
-Run a specific test category:
+Skip disruptive reset/reboot tests:
 
 ```bash
-python run_tests.py --category hardware
-python run_tests.py --category firmware
-python run_tests.py --category network
-python run_tests.py --category ai_accelerator
+python3 -m pytest -m "server_sanity and not reset and not reboot" -v
+```
+
+Run a specific test category using pytest markers:
+
+```bash
+python3 -m pytest -m cpu -v
+python3 -m pytest -m bmc -v
+python3 -m pytest -m storage -v
+python3 -m pytest -m pcie -v
 ```
 
 ## Configuration
 
-Test configuration is managed through YAML configuration files located in the `config/` directory
-of each platform subdirectory. Edit the configuration file appropriate for your platform before
-running tests:
+Test configuration is managed through two YAML files in `AI200/SFT/config/`:
 
-```bash
-# Example for AI200
-vi AI200/SFT/config/test_config.yaml
-```
+- **`common_config.yaml`** — shared AI200 baseline thresholds and benchmark parameters.
+  Rarely edited.
+- **`server_config.yaml`** — per-system values such as server IPs, credentials, and platform-specific
+  configuration values. Edit this file when onboarding a new server.
 
-Key configuration options:
+Key configuration options in `server_config.yaml`:
 
-| Option             | Description                              | Default     |
-|--------------------|------------------------------------------|-------------|
-| `server_ip`        | IP address of the server under test      | `127.0.0.1` |
-| `bmc_ip`           | BMC/iDRAC IP address                     | Required    |
-| `ssh_user`         | SSH username for server access           | `root`      |
-| `qaic_device_ids`  | List of QAIC device IDs to test          | `[0]`       |
-| `report_dir`       | Directory for test reports               | `./reports` |
+| Option                  | Description                                      | Default     |
+|-------------------------|--------------------------------------------------|-------------|
+| `server.ip`             | IP address of the server under test              | Required    |
+| `bmc.ip`                | BMC IP address                                   | Required    |
+| `server.ssh_user`       | SSH username for server access                   | `user`      |
+| `server.sudo_password`  | Sudo password (or configure NOPASSWD on the DUT) | `null`      |
+| `network.interfaces`    | List of NIC names to test (from `ip link`)       | Required    |
 
 ## Running Tests
 
 ### Full Validation Suite
 
 ```bash
-python run_tests.py --all
+python3 -m pytest -m server_sanity -v
 ```
 
 ### Selective Test Execution
 
 ```bash
-# Run only hardware tests
-python run_tests.py --category hardware
+# Run only CPU tests
+python3 -m pytest -m cpu -v
 
 # Run only LLM performance benchmarks
-python run_tests.py --category llm_performance
+python3 -m pytest tests/llm_performance/ -v
 
-# Run tests and generate an HTML report
-python run_tests.py --all --report html
+# Run tests and generate a self-contained HTML report
+python3 -m pytest -m server_sanity --html=reports/report.html --self-contained-html -v
+```
+
+### Run by Stable Test ID
+
+Every test carries a `@pytest.mark.tc_id("CATEGORY-NNN")` marker:
+
+```bash
+python3 -m pytest --tc CPU-002                 # single test
+python3 -m pytest --tc CPU-002,STORAGE-015     # comma list
+python3 -m pytest --tc CPU-001..CPU-010        # range
 ```
 
 ### Test Output
 
-Test results are written to the `reports/` directory. Supported formats include:
-- JSON (`reports/results.json`)
-- HTML (`reports/report.html`)
-- JUnit XML (`reports/junit.xml`)
+Test results are written to the `reports/` directory as a self-contained HTML report:
+
+- `reports/SFT_<YYYYMMDD_HHMMSS>_SN<mb_serial>.html` — full report with pass/fail badges,
+  DUT info panel, per-test criteria, and captured command output
+- `reports/logs/run_<timestamp>/<test>/commands.log` — full SSH command transcript per test
 
 ## Troubleshooting
 
@@ -146,17 +184,17 @@ Test results are written to the `reports/` directory. Supported formats include:
 **Symptom**: Tests fail with `SSH connection refused` or `Authentication failed`.
 
 **Resolution**:
-1. Confirm the server IP in the configuration file is correct.
+1. Confirm the server IP in `config/server_config.yaml` is correct.
 2. Verify SSH service is running on the target server: `systemctl status sshd`
-3. Confirm the SSH user credentials and key-based authentication is configured.
-4. Check firewall rules: `sudo firewall-cmd --list-all` or `sudo ufw status`
+3. Confirm the SSH user credentials or key-based authentication is configured.
+4. Check firewall rules: `sudo ufw status`
 
 ### BMC/Redfish API Errors
 
 **Symptom**: Firmware or BMC tests fail with `Redfish API error` or HTTP 4xx/5xx responses.
 
 **Resolution**:
-1. Confirm the BMC IP address and credentials in the configuration file.
+1. Confirm the BMC IP address and credentials in `config/server_config.yaml`.
 2. Test BMC connectivity: `ping <bmc_ip>`
 3. Verify the Redfish endpoint: `curl -k https://<bmc_ip>/redfish/v1`
 4. Ensure the BMC firmware is at a supported version.
@@ -166,32 +204,31 @@ Test results are written to the `reports/` directory. Supported formats include:
 **Symptom**: `ModuleNotFoundError` or `ImportError` when running tests.
 
 **Resolution**:
-1. Ensure you are using Python 3.8 or later: `python --version`
+1. Ensure you are using Python 3.9 or later: `python3 --version`
 2. Reinstall dependencies: `pip install --force-reinstall -r requirements.txt`
 3. Consider using a virtual environment:
    ```bash
-   python -m venv venv
+   python3 -m venv venv
    source venv/bin/activate
    pip install -r requirements.txt
    ```
 
-### Permission Denied Errors
+### Permission Denied on DUT
 
-**Symptom**: Tests fail with `Permission denied` when accessing hardware interfaces.
+**Symptom**: Tests fail with `Permission denied` when accessing hardware interfaces on the DUT.
 
 **Resolution**:
-1. Run tests with appropriate privileges: `sudo python run_tests.py`
-2. Add your user to the required groups: `sudo usermod -aG dialout,video $USER`
-3. Verify udev rules are configured for QAIC devices.
+1. Set `server.sudo_password` in `config/server_config.yaml`, or configure `NOPASSWD` sudo
+   for the SSH user on the DUT. The test runner itself does not need to be run with sudo —
+   privilege escalation is handled over SSH using the configured sudo password.
 
 ### Test Report Not Generated
 
 **Symptom**: Tests complete but no report file is found in `reports/`.
 
 **Resolution**:
-1. Verify the `report_dir` path in the configuration file.
-2. Ensure the directory exists and is writable: `mkdir -p reports && chmod 755 reports`
-3. Check for errors in the test runner log: `cat logs/test_runner.log`
+1. Pass `--html=reports/report.html --self-contained-html` on the pytest command line.
+2. Ensure the `reports/` directory exists and is writable: `mkdir -p reports`
 
 ## Contributing
 

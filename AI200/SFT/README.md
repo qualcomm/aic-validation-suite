@@ -7,14 +7,15 @@
 
 A pytest-based hardware validation framework that connects to an AI200 server
 (the **Device Under Test**, or DUT) over SSH from a controller machine and
-runs a suite of **218 sanity checks** across BIOS, BMC/IPMI, boot, CPU, KVM
-availability, LLM benchmark, network interfaces, NUMA, OS, PCIe, reset, secure
-boot, and NVMe storage.
+runs server sanity checks across BIOS, BMC/IPMI, boot, CPU, KVM
+availability, LLM performance, network interfaces, NUMA, OS, PCIe, reset,
+security, and NVMe storage.
 
-Nothing is installed on the DUT by the test suite at run time — the framework
-executes standard Linux tools (`lspci`, `dmidecode`, `ipmitool`, `nvme`, `fio`,
-`sysbench`, etc.) remotely over SSH, parses the output, and compares it against
-thresholds and factory golden values in the config files.
+Test execution does not install software on the DUT. Required packages are installed
+separately during the one-time provisioning step using `setup_environment.py`. The
+framework then executes standard Linux tools (`lspci`, `dmidecode`, `ipmitool`,
+`nvme`, `fio`, `sysbench`, etc.) remotely over SSH, parses the output, and compares
+it against thresholds and expected platform-specific values in the configuration files.
 
 **Target DUT OS:** Ubuntu 22.04 or 24.04. **Controller:** any Linux/macOS/Windows
 host with Python 3.9+ and SSH access to the DUT.
@@ -51,8 +52,8 @@ host with Python 3.9+ and SSH access to the DUT.
 The framework:
 
 1. Loads `config/server_config.yaml` (per-unit values: IPs, credentials,
-   factory golden values) merged over `config/common_config.yaml` (shared
-   AI200 baseline thresholds).
+   expected platform-specific values) merged over `config/common_config.yaml`
+   (shared AI200 baseline thresholds).
 2. Opens a single SSH session to the DUT (optionally through a jump host).
 3. Runs the collected tests. Each test executes a small number of shell
    commands on the DUT, parses the output, and asserts against a threshold
@@ -63,24 +64,25 @@ The framework:
 
 ### Test categories
 
-| Category | Tests | Marker | Notes |
-|---|---|---|---|
-| BIOS | 30 | `bios` | Boot, CPU, DIMM, memory, Redfish |
-| BMC | 19 | `bmc` | IPMI connectivity, FRU, sensors, power control, Redfish firmware |
-| Boot | 10 | `boot` | UEFI boot entries, boot order |
-| Compliance | 4 | `compliance` | Standards checks |
-| CPU | 21 | `cpu` | Info, frequency, sysbench, stress |
-| KVM | 5 | `kvm` | Install/availability probe (no VMs launched) |
-| LLM benchmark | 1 | `performance` | Runs a pre-compiled QPC on the AI200 (see section 5) |
-| Network | 5 | `network` | Interface state, MAC, MTU |
-| NUMA | 16 | `numa` | Topology, policies |
-| OS | 21 | `os` | Filesystem, info, packages, services, time, USB |
-| PCIe | 39 | `pcie` | Devices, switch topology, QAIC health |
-| Reset | 3 | `reset` | FLR, system reboot, BMC reboot (disruptive — see section 5) |
-| Security | 5 | `security` | AMD SEV, Secure Boot, mokutil |
-| Storage | 39 | `storage` | NVMe info + fio IOPS/bandwidth (parametrized per drive) |
+| Category | Marker | Coverage |
+|---|---|---|
+| BIOS | `bios` | Boot, CPU, DIMM, memory, and conditional Redfish checks |
+| BMC | `bmc` | IPMI connectivity, FRU, sensors, power control, and conditional Redfish checks |
+| Boot | `boot` | UEFI boot entries and boot order |
+| Compliance | `compliance` | Standards checks |
+| CPU | `cpu` | Information, frequency, sysbench, and stress checks |
+| KVM | `kvm` | Installation and availability checks; no VMs are launched |
+| LLM performance | `performance` | Runs a pre-compiled QPC on AI200 when configured |
+| Network | `network` | Interface state, MAC address, and MTU |
+| NUMA | `numa` | Topology and policies |
+| OS | `os` | Filesystem, packages, services, time, and USB |
+| PCIe | `pcie` | Devices, switch topology, and QAIC health |
+| Reset | `reset` | FLR, system reboot, and BMC reboot; disruptive |
+| Security | `security` | AMD SEV, Secure Boot, and `mokutil` checks |
+| Storage | `storage` | NVMe information and `fio` IOPS/bandwidth checks |
 
-Total collected under `-m server_sanity`: **218**.
+Redfish-dependent checks run only when Redfish is enabled and correctly configured
+for the target BMC.
 
 ---
 
@@ -111,8 +113,8 @@ network and the test suite runs fully offline.
 **1. Clone the repository:**
 
 ```bash
-git clone <repository-url> server-validation-framework
-cd server-validation-framework
+git clone https://github.com/qualcomm/aic-validation-suite
+cd aic-validation-suite/AI200/SFT
 ```
 
 **2. Install controller-side Python dependencies:**
@@ -131,7 +133,7 @@ the fields you need to fill in.
 python3 -m pytest --collect-only -q
 ```
 
-Expected output: `218 tests collected`.
+The collected tests depend on the enabled configuration and any parametrized devices.
 
 ---
 
@@ -170,15 +172,14 @@ python3 setup_environment.py --config path/to/server_config.yaml
 python3 setup_environment.py --log-level DEBUG
 ```
 
-**Once setup is complete, the DUT no longer needs internet access.** The
-factory workflow is: connect DUT to network, run `setup_environment.py`,
-disconnect, then run the test suite.
+**Once setup is complete, the DUT no longer needs internet access.** After initial provisioning completes, the DUT can run the test suite without
+internet access.
 
 ---
 
 ## 5. Running the tests
 
-### Full sanity suite (218 tests)
+### Full server sanity suite
 
 ```bash
 python3 -m pytest -m server_sanity -v
@@ -221,13 +222,20 @@ The LLM benchmark test (`tests/llm_performance/test_llm_benchmarks.py`)
 runs a pre-compiled QPC on the AI200 for inference-throughput measurement.
 It does **not** compile a QPC.
 
+The framework does not distribute model artifacts, QPCs, the QAIC SDK, or
+PowerStress. Provide compatible artifacts and software separately.
+
 Provide the pre-compiled QPC path in `config/server_config.yaml`:
 
 ```yaml
 llm_benchmark:
   qpc_path: "/path/to/precompiled/qpc"    # null (default) => step 2 skipped
-  powerstress_path: "/opt/qti-aic/tools/PowerStress"   # null => step 3 skipped
+  powerstress_path: "/path/to/PowerStress" # set to the PowerStress path for the installed SDK; null => step 3 skipped
 ```
+
+The PowerStress installation path is SDK-dependent and must not be assumed to be
+`/opt/qti-aic/tools/PowerStress`. Set `llm_benchmark.powerstress_path` to the
+actual PowerStress location provided by the SDK installed on the DUT.
 
 If `qpc_path` is unset or the file is absent, the LLM step is skipped
 gracefully — the test still runs Step 1 (QID<->QID bandwidth measurement)
@@ -267,11 +275,11 @@ network:
     - "<set-nic-name>"         # e.g. enx00e04c534798 — from `ip link` on the DUT
 ```
 
-Factory golden values (CPU stepping, DIMM count/part/speed, NVMe models,
-firmware versions, MAC addresses, CPLD versions) live under `factory:` in
-`server_config.yaml` and must match the unit under test. Factory tests
-**fail** (not skip) if a golden is absent — this forces explicit
-per-unit configuration.
+Expected platform-specific values, such as CPU stepping, DIMM count and part
+number, NVMe models, firmware versions, MAC addresses, and CPLD versions, live
+under `factory:` in `server_config.yaml` and must match the system under test.
+Tests that depend on this block **fail** rather than skip when a required value
+is missing, ensuring that platform-specific validation values are explicitly defined.
 
 ### Multi-server profiles
 
@@ -316,6 +324,10 @@ python3 -m pytest -m server_sanity --email you@example.com
 
 SMTP settings live under `notifications.email` in `server_config.yaml`.
 
+> **Data handling:** Generated reports and logs may contain system identifiers,
+> serial numbers, IP addresses, firmware versions, inventory details, and command
+> output. Review and sanitize these files before sharing them publicly.
+
 ---
 
 ## 8. Troubleshooting
@@ -324,8 +336,8 @@ SMTP settings live under `notifications.email` in `server_config.yaml`.
 |---|---|---|
 | `SSH connection failed` | Wrong IP/credentials, or DUT not reachable | Verify with `ssh <user>@<ip>` manually; if using a jump host, also verify jump reachability |
 | Tests SKIP with "sudo required" | `sudo_password` not set and DUT has no `NOPASSWD` sudoers rule | Set `server.sudo_password` in config, or configure `NOPASSWD` on the DUT |
-| Factory tests FAIL with "golden not set" | `factory:` block missing values for this specific unit | Populate `factory.mac`, `factory.firmware`, `factory.storage`, etc. with the unit's actual values (from `ipmitool fru`, `nvme list`, `dmidecode`, etc.) |
-| LLM benchmark FAILS with "wheel cache not found" | `setup_environment.py` never ran on this DUT with internet, or the wheel-cache download failed | Reconnect the DUT to the internet, run `python setup_environment.py --skip-apt` |
+| Platform-specific validation fails with "golden not set" | The `factory:` block is missing required values for this system | Populate `factory.mac`, `factory.firmware`, `factory.storage`, and related fields using values from `ipmitool fru`, `nvme list`, `dmidecode`, and other supported tools |
+| LLM benchmark FAILS with "wheel cache not found" | `setup_environment.py` never ran on this DUT with internet, or the wheel-cache download failed | Reconnect the DUT to the internet, run `python3 setup_environment.py --skip-apt` |
 | LLM benchmark SKIPS step 2 | `llm_benchmark.qpc_path` is unset or the file is absent on the DUT | Set `qpc_path` to a valid path to a pre-compiled QPC on the DUT |
 | Reset tests hang or timeout | Slow POST or degraded MHI recovery | Increase `tests.system_reboot.poll_timeout_seconds` (default 2400s / 40 min) and `tests.ai200_pf_flr.mhi_recovery_timeout_seconds` (default 90s) in config |
 | HTML report opens but charts are blank | LLM benchmark report uses Chart.js from a CDN; the machine viewing the report has no internet | Tabular data remains readable offline. To view charts, open the report on an internet-connected machine |
