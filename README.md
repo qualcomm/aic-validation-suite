@@ -1,7 +1,6 @@
 # AIC Validation Suite
 
-A comprehensive validation and testing framework for Qualcomm AI Compute (QAIC) server platforms
-(AI200, AI250, AI300, and future platforms).
+A validation and testing framework for Qualcomm AI Compute (QAIC) server platforms.
 
 ## Overview
 
@@ -39,7 +38,7 @@ For full setup and usage documentation, see **[AI200/SFT/README.md](AI200/SFT/RE
 - Linux-based operating system (Ubuntu 22.04 or 24.04 recommended)
 - Python 3.9 or later
 - `git` installed
-- Access to a Qualcomm QAIC-equipped server (AI200, AI250, AI300, or compatible platform)
+- Access to a supported Qualcomm QAIC-equipped server platform
 - QAIC SDK installed and configured under `/opt/qti-aic/` on the DUT
 
 ## Getting Started
@@ -57,7 +56,7 @@ cd aic-validation-suite/AI200/SFT
 pip install -r requirements.txt
 ```
 
-### Configure the DUT
+### Configure the Device Under Test (DUT)
 
 Edit `config/server_config.yaml` with your server's connection details:
 
@@ -88,7 +87,7 @@ python3 setup_environment.py
 
 ## Quick Start
 
-Run all 218 system functional tests for the AI200 platform:
+Run all system functional tests for the AI200 platform:
 
 ```bash
 python3 -m pytest -m server_sanity -v
@@ -115,8 +114,8 @@ Test configuration is managed through two YAML files in `AI200/SFT/config/`:
 
 - **`common_config.yaml`** — shared AI200 baseline thresholds and benchmark parameters.
   Rarely edited.
-- **`server_config.yaml`** — per-unit values: server IPs, credentials, and factory golden
-  values. Edit this file when onboarding a new server.
+- **`server_config.yaml`** — per-system values such as server IPs, credentials, and platform-specific
+  configuration values. Edit this file when onboarding a new server.
 
 Key configuration options in `server_config.yaml`:
 
