@@ -241,7 +241,7 @@ notifications:
 
   email:
     enabled: false              # [OPTIONAL] boolean — send email on completion
-    smtp_host: "smtphost.qualcomm.com"  # [OPTIONAL] string  — SMTP server hostname
+    smtp_host: "<your-smtp-server>"      # [OPTIONAL] string  — SMTP server hostname
     smtp_port: 25               # [OPTIONAL] integer — SMTP port (25=plain relay, 587=STARTTLS)
     smtp_use_tls: false         # [OPTIONAL] boolean — use STARTTLS (false for internal relay)
     smtp_username: null         # [OPTIONAL] string  — SMTP auth username; null = no auth
