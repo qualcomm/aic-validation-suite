@@ -600,7 +600,7 @@ def _parse_fru_identifiers(fru_output: str) -> None:
                 mb_serial = serial
             elif "ai200uplus" in desc_lower or "ultra plus" in desc_lower:
                 card_serials.append(serial)
-            elif "pcie_sw" in desc_lower or "kurt_pcie" in desc_lower:
+            elif "pcie_sw" in desc_lower or "qaic_pcie" in desc_lower:
                 pcie_sw_serial = serial
             elif "dc_scm" in desc_lower or "dc-scm" in desc_lower:
                 dc_scm_serial = serial
