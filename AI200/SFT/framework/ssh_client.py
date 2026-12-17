@@ -255,9 +255,37 @@ class SSHClient:
             except Exception as reconnect_exc:
                 logger.error("SSH reconnect failed: %s", reconnect_exc)
                 raise
-        exit_code = stdout.channel.recv_exit_status()
-        out = stdout.read().decode("utf-8", errors="replace").strip()
-        err = stderr.read().decode("utf-8", errors="replace").strip()
+        # Drain stdout/stderr continuously to prevent SSH channel window exhaustion.
+        # recv_exit_status() before .read() deadlocks when output volume exceeds the
+        # channel window: the remote process blocks in pipe_write, the client blocks
+        # waiting for exit status.
+        channel = stdout.channel
+        out_chunks: list = []
+        err_chunks: list = []
+        deadline = time.monotonic() + timeout
+
+        while True:
+            if channel.recv_ready():
+                out_chunks.append(channel.recv(65536))
+            if channel.recv_stderr_ready():
+                err_chunks.append(channel.recv_stderr(65536))
+            if channel.exit_status_ready():
+                # Final drain — flush data that arrived after the last recv_ready check
+                while channel.recv_ready():
+                    out_chunks.append(channel.recv(65536))
+                while channel.recv_stderr_ready():
+                    err_chunks.append(channel.recv_stderr(65536))
+                break
+            if time.monotonic() > deadline:
+                channel.close()
+                raise TimeoutError(
+                    f"Command timed out after {timeout}s: {original_cmd[:120]}"
+                )
+            time.sleep(0.01)
+
+        exit_code = channel.recv_exit_status()
+        out = b"".join(out_chunks).decode("utf-8", errors="replace").strip()
+        err = b"".join(err_chunks).decode("utf-8", errors="replace").strip()
         logger.debug("EXIT=%d STDOUT=%s STDERR=%s", exit_code, out[:200], err[:200])
         # Auto-capture to the active test's log file
         if self._log_dir:
